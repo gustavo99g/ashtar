@@ -1,7 +1,20 @@
-import { EyeIcon, VideoIcon } from "lucide-react";
+import {
+	EyeIcon,
+	ScreenShareOffIcon,
+	SettingsIcon,
+	VideoIcon,
+} from "lucide-react";
 import { type ReactElement, useState } from "react";
 import { useMatch, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { toast } from "@/components/ui/toast";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import {
 	PreviewCard,
@@ -9,8 +22,9 @@ import {
 	PreviewCardTrigger,
 } from "@/components/ui/preview-card";
 import { COLLAPSED_AVATARS } from "@/features/channels";
-import { Avatar } from "@/features/identity";
+import { Avatar, useOptionalMe } from "@/features/identity";
 import { UserCardPopup } from "@/features/members";
+import { DevicePicture } from "@/features/screen-share";
 import {
 	type ChannelMember,
 	ConnectionMark,
@@ -26,6 +40,7 @@ import {
 	useVoice,
 	watchShare,
 } from "@/features/voice";
+import { stopStreamDevice } from "@/lib/api";
 import { paths } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 import { useMemberDrag } from "./MemberDrag";
@@ -57,13 +72,22 @@ export function RoomMembers({
 		>
 			{members.map((member) => (
 				<li key={member.id}>
-					<MemberRow
+					{member.device ? (
+						<DeviceRow
+							member={member}
+							roomId={roomId}
+							roomName={roomName}
+							inCall={inCall}
+						/>
+					) : (
+						<MemberRow
 						member={member}
 						isMe={member.id === myId}
 						roomId={roomId}
 						roomName={roomName}
 						inCall={inCall}
-					/>
+						/>
+					)}
 				</li>
 			))}
 		</ul>
@@ -83,15 +107,19 @@ export function AvatarStrip({ members }: { members: ChannelMember[] }) {
 		>
 			{sharing && <LiveBadge />}
 			<span className="flex -space-x-1.5">
-				{shown.map((member) => (
-					<Avatar
-						key={member.id}
-						nick={member.nick}
-						displayName={member.name}
-						size={20}
-						className="ring-2 ring-card"
-					/>
-				))}
+				{shown.map((member) =>
+					member.device ? (
+						<DevicePicture key={member.id} name={member.name} size={20} />
+					) : (
+						<Avatar
+							key={member.id}
+							nick={member.nick}
+							displayName={member.name}
+							size={20}
+							className="ring-2 ring-card"
+						/>
+					),
+				)}
 			</span>
 			{rest > 0 && (
 				<span className="font-mono text-[11px] font-normal text-secondary-foreground">
@@ -100,6 +128,153 @@ export function AvatarStrip({ members }: { members: ChannelMember[] }) {
 			)}
 		</span>
 	);
+}
+
+/**
+ * Um aparelho que está transmitindo (ADR 0038), como uma pessoa a mais na lista: o controle, o nome
+ * dele ("Odin 3") e o selo. Não tem cartão: clicar já assiste, entrando na sala se precisar. Vale
+ * também para o dono, que pode assistir a tela do próprio aparelho.
+ */
+/**
+ * O id do aparelho na identidade da tela dele (`{dono}:screen-{aparelho}`, ADR 0038), se for de
+ * `ownerId`. `null` para a tela de outra pessoa.
+ */
+export function ownDeviceId(identity: string, ownerId: string | undefined): string | null {
+	if (!ownerId) return null;
+	const prefix = `${ownerId}:screen-`;
+	if (!identity.startsWith(prefix)) return null;
+	return identity.slice(prefix.length) || null;
+}
+
+const deviceRowClass = cn(
+	"mx-2 flex w-[calc(100%-16px)] items-center gap-2 rounded-md py-[3px] pr-2 pl-6 text-left text-[13px]",
+	"text-muted-foreground hover:bg-secondary hover:text-foreground data-popup-open:bg-secondary",
+);
+
+/**
+ * Um aparelho que transmite, na lista da sala (ADR 0038). O clique assiste; o dono ganha um menu,
+ * como o das pessoas, com Assistir, Encerrar transmissão e Gerenciar dispositivos.
+ */
+function DeviceRow({
+	member,
+	roomId,
+	roomName,
+	inCall,
+}: {
+	member: ChannelMember;
+	roomId: string;
+	roomName: string;
+	inCall: boolean;
+}) {
+	const { watch, dialog } = useWatch(member.id, roomId, roomName, inCall);
+	const navigate = useNavigate();
+	const me = useOptionalMe();
+	const deviceId = ownDeviceId(member.id, me?.user.id);
+	const owner = member.device?.ownerName;
+	const label = `${member.name}${owner ? ` de ${owner}` : ""}`;
+	const content = (
+		<>
+			<DevicePicture name={member.name} size={22} />
+			<span className="min-w-0 truncate">{member.name}</span>
+			<span className="ml-auto flex shrink-0 items-center gap-1">
+				{member.sharing && <LiveBadge />}
+			</span>
+		</>
+	);
+
+	if (!deviceId) {
+		return (
+			<>
+				<button
+					type="button"
+					aria-label={`Assistir ${label}`}
+					title={label}
+					onClick={watch}
+					className={deviceRowClass}
+				>
+					{content}
+				</button>
+				{dialog}
+			</>
+		);
+	}
+
+	function stop() {
+		if (!deviceId) return;
+		stopStreamDevice(deviceId).catch((error: unknown) => {
+			toast.add({
+				title: `Não deu para encerrar a transmissão do ${member.name}`,
+				description:
+					error instanceof Error ? error.message : "Tente de novo em instantes.",
+				data: { tone: "error" },
+			});
+		});
+	}
+
+	return (
+		<>
+			<DropdownMenu>
+				<DropdownMenuTrigger
+					aria-label={`Opções de ${label}`}
+					title={label}
+					className={deviceRowClass}
+				>
+					{content}
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="start" side="right" className="w-[220px]">
+					<DropdownMenuItem onClick={watch}>
+						<EyeIcon />
+						Assistir
+					</DropdownMenuItem>
+					<DropdownMenuItem onClick={stop} variant="danger">
+						<ScreenShareOffIcon />
+						Encerrar transmissão
+					</DropdownMenuItem>
+					<DropdownMenuSeparator />
+					<DropdownMenuItem onClick={() => void navigate(paths.settings.devices)}>
+						<SettingsIcon />
+						Gerenciar dispositivos
+					</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
+			{dialog}
+		</>
+	);
+}
+
+/**
+ * Assistir a transmissão de chave `key` pela lista: entra na sala, se precisar (perguntando antes
+ * numa ligação), e abre a transmissão em foco na tela da chamada.
+ */
+function useWatch(
+	key: string,
+	roomId: string,
+	roomName: string,
+	inCall: boolean,
+) {
+	const { join } = useVoice();
+	const { guard, dialog } = useGuardedJoin();
+	const navigate = useNavigate();
+	const onRoom = useMatch(paths.voiceRoom) !== null;
+
+	function show() {
+		watchShare(key);
+		focusShare(key);
+		if (!onRoom) void navigate(paths.voiceRoom);
+	}
+
+	function watch() {
+		if (inCall) {
+			show();
+			return;
+		}
+		guard(roomName, () => {
+			join(roomId);
+			show();
+		});
+	}
+
+	return { watch, dialog };
 }
 
 function MemberRow({
@@ -228,30 +403,15 @@ function WatchPreview({
 	roomName: string;
 	inCall: boolean;
 }) {
-	const { join } = useVoice();
-	const { guard, dialog } = useGuardedJoin();
-	const navigate = useNavigate();
-	const onRoom = useMatch(paths.voiceRoom) !== null;
+	const open = useWatch(member.id, roomId, roomName, inCall);
+	const dialog = open.dialog;
 	const [hovered, setHovered] = useState(false);
 	const share = member.share;
 	const now = Date.now();
 
-	function show() {
-		watchShare(member.id);
-		focusShare(member.id);
-		if (!onRoom) void navigate(paths.voiceRoom);
-	}
-
 	function watch() {
 		setHovered(false);
-		if (inCall) {
-			show();
-			return;
-		}
-		guard(roomName, () => {
-			join(roomId);
-			show();
-		});
+		open.watch();
 	}
 
 	return (
