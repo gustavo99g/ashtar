@@ -227,6 +227,10 @@ pub fn app(state: AppState, policy: Arc<ClientPolicy>) -> Router {
             "/stream-devices/{id}",
             patch(routes::stream_devices::rename).delete(routes::stream_devices::unlink),
         )
+        .route(
+            "/stream-devices/{id}/stop",
+            post(routes::stream_devices::stop),
+        )
         .route("/auth/redeem", post(routes::auth::redeem))
         .route("/auth/login", post(routes::auth::login))
         .route("/me", get(routes::auth::me).patch(routes::auth::update_me))

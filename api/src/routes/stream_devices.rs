@@ -82,6 +82,19 @@ pub async fn unlink(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `POST /api/stream-devices/{id}/stop`: encerra a transmissão do aparelho, se estiver no ar,
+/// pelo computador. Derruba a conexão da tela dele em toda sala; o aparelho segue pareado e pode
+/// transmitir de novo. Sem nada no ar, não faz nada.
+pub async fn stop(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let device = stream_devices::get(&state.db, &user, &id).await?;
+    voice::kick_in_background(voice::device_screen_identity(&user.id, &device.id));
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[derive(Debug, Deserialize, TS)]
 #[ts(export, export_to = "index.ts")]
 pub struct PairStreamDeviceRequest {

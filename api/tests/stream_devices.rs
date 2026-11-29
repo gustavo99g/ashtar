@@ -313,6 +313,13 @@ async fn renomear_e_desvincular_so_o_proprio_aparelho() {
     .await;
     assert_eq!(list.as_array().unwrap().len(), 1);
 
+    // Encerrar pelo computador: o de outra pessoa é um 404, o próprio vale mesmo fora do ar.
+    let stop = format!("/api/stream-devices/{id}/stop");
+    let (status, _) = call(&ctx.router, "POST", &stop, Some(&ana), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(&ctx.router, "POST", &stop, Some(&ctx.owner_token), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
     let (status, _) = call(
         &ctx.router,
         "DELETE",

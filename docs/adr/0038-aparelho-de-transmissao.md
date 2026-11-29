@@ -62,3 +62,11 @@ sala não leva a transmissão junto: ele aperta Transmitir de novo.
   mão) e testar outros aparelhos Android.
 - Sem o webhook da LiveKit (o `--dev` sem configuração), o aparelho não cai sozinho quando o dono sai; o APK percebe ao
   pedir o token de novo.
+
+## Encerrar pelo computador
+
+Na lista da sala, a entrada do aparelho abre um menu para o dono (Assistir, Encerrar transmissão,
+Gerenciar dispositivos); para os outros o clique continua assistindo. Encerrar chama
+`POST /api/stream-devices/{id}/stop`, que derruba a conexão `{dono}:screen-{aparelho}` em toda sala
+sem desparear. O aparelho vê a queda como "removido" e para com o aviso de sempre. Um moderador já
+derruba os aparelhos de alguém junto com a tela do computador (Encerrar transmissão no cartão).

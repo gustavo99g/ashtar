@@ -18,6 +18,7 @@ import {
 	type ChannelView,
 	type Layout,
 	listVoiceParticipants,
+	stopStreamDevice,
 	type MeResponse,
 	markRead,
 	type ParticipantView,
@@ -30,6 +31,7 @@ import { ChannelNav } from "../components/ChannelNav";
 vi.mock("@/lib/api", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/api")>()),
 	listVoiceParticipants: vi.fn(),
+	stopStreamDevice: vi.fn(async () => {}),
 	markRead: vi.fn(),
 	setChannelLayout: vi.fn(),
 	setMuted: vi.fn(),
@@ -265,6 +267,26 @@ describe("a coluna de canais", () => {
 			expect.stringContaining("ana"),
 		]);
 		expect(within(rows[0] as HTMLElement).getByText(/ao vivo|transmitindo/i)).toBeVisible();
+	});
+
+	it("o dono do aparelho tem um menu com Assistir, Encerrar e Gerenciar", async () => {
+		vi.mocked(listVoiceParticipants).mockImplementation(async (id) =>
+			id === "squad"
+				? [{ ...person("kid"), devices: [{ identity: "kid:screen-odin", name: "Odin 3" }] }]
+				: [],
+		);
+		const user = userEvent.setup();
+		renderNav();
+		const squad = await screen.findByRole("list", {
+			name: "Quem está na Squad",
+		});
+
+		await user.click(within(squad).getByRole("button", { name: "Opções de Odin 3 de kid" }));
+		expect(await screen.findByRole("menuitem", { name: "Assistir" })).toBeVisible();
+		expect(screen.getByRole("menuitem", { name: "Gerenciar dispositivos" })).toBeVisible();
+		await user.click(screen.getByRole("menuitem", { name: "Encerrar transmissão" }));
+
+		expect(stopStreamDevice).toHaveBeenCalledWith("odin");
 	});
 
 	it("clicar em alguém da sala abre o cartão da pessoa", async () => {

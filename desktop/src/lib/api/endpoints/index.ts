@@ -107,5 +107,6 @@ export {
 	createStreamPairCode,
 	listStreamDevices,
 	renameStreamDevice,
+	stopStreamDevice,
 	unlinkStreamDevice,
 } from "./streamDevices";

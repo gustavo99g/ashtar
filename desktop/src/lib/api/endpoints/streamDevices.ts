@@ -30,6 +30,13 @@ export function renameStreamDevice(
 	);
 }
 
+/** `POST /api/stream-devices/{id}/stop`: encerra a transmissão do aparelho pelo computador. */
+export async function stopStreamDevice(id: string): Promise<void> {
+	await apiFetch(`/api/stream-devices/${encodeURIComponent(id)}/stop`, {
+		method: "POST",
+	});
+}
+
 /** `DELETE /api/stream-devices/{id}`: o aparelho sai, e a transmissão dele cai. */
 export async function unlinkStreamDevice(id: string): Promise<void> {
 	await apiFetch(`/api/stream-devices/${encodeURIComponent(id)}`, {
