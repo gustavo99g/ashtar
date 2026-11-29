@@ -2,7 +2,7 @@
 
 ## 0.9.1
 
-- O emoji de um som agora é escolhido no seletor de emoji, ao enviar e ao renomear, e pode ser um dos emojis do grupo.
+- O emoji de um som agora é escolhido no seletor de emoji e pode ser um dos emojis do grupo.
 - Quem transmite de um aparelho, como o Odin 3, aparece na lista da sala numa entrada própria, com a foto e o nome do aparelho. Clique nela para assistir.
 - A tela cheia da transmissão não fica mais com a barra de tarefas do Windows por cima na segunda vez que abre.
 
