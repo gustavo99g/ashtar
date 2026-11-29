@@ -104,3 +104,10 @@ export {
 	rejectSound,
 	updateSound,
 } from "./sounds";
+export {
+	createStreamPairCode,
+	listStreamDevices,
+	renameStreamDevice,
+	stopStreamDevice,
+	unlinkStreamDevice,
+} from "./streamDevices";
