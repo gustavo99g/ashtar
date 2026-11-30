@@ -77,6 +77,15 @@ class StreamService : Service() {
     private var publishOptions: VideoTrackPublishOptions? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var liveLabel: String? = null
+
+    /**
+     * Enquanto a LiveKit reconecta (a rede do aparelho caiu), e por um tempo depois, o vigia não
+     * mexe na publicação: numa reconexão completa a própria LiveKit publica a tela de novo, e
+     * publicar junto deixava a tela preta para quem assistia.
+     */
+    @Volatile private var reconnecting = false
+    @Volatile private var settleUntil = 0L
+    private var afterReconnect: Job? = null
     private var finished = false
 
     /** Conta os quadros que a captura do Android entrega, para o [StallDetector]. */
@@ -168,8 +177,20 @@ class StreamService : Service() {
             watchdog = scope.launch { watch() }
 
             room.events.collect { event ->
-                if (event is RoomEvent.Disconnected) {
-                    finish(disconnectReason(event.reason))
+                when (event) {
+                    is RoomEvent.Disconnected -> finish(disconnectReason(event.reason))
+                    is RoomEvent.Reconnecting -> {
+                        reconnecting = true
+                        afterReconnect?.cancel()
+                        notify(getString(R.string.notification_reconnecting))
+                    }
+                    is RoomEvent.Reconnected -> {
+                        reconnecting = false
+                        settleUntil = System.currentTimeMillis() + SETTLE_MS
+                        afterReconnect?.cancel()
+                        afterReconnect = scope.launch { ensurePublished() }
+                    }
+                    else -> {}
                 }
             }
         } catch (error: CancellationException) {
@@ -245,12 +266,20 @@ class StreamService : Service() {
         while (scope.isActive && !finished) {
             delay(WATCH_INTERVAL_MS)
             val track = screenTrack ?: return
+            val connected = room?.state == Room.State.CONNECTED
+            if (!connected || reconnecting || System.currentTimeMillis() < settleUntil) {
+                // Os números do WebRTC recomeçam com a publicação nova.
+                detector.reset()
+                continue
+            }
             val sent = runCatching { framesSent(track) }.getOrNull()
             val result = detector.check(capturedFrames.get(), sent)
             val fps = (result.sentDelta * 1000 / WATCH_INTERVAL_MS).toInt()
             val label = liveLabel ?: continue
             when (result.verdict) {
                 StallDetector.Verdict.SendStuck -> {
+                    // A rede pode ter acabado de cair: a LiveKit cuida disso, não o vigia.
+                    if (room?.state != Room.State.CONNECTED || reconnecting) continue
                     val now = System.currentTimeMillis()
                     if (now - lastRepublish < REPUBLISH_COOLDOWN_MS) continue
                     lastRepublish = now
@@ -268,6 +297,31 @@ class StreamService : Service() {
                 }
             }
         }
+    }
+
+    /**
+     * Depois de reconectar, confere se a tela voltou a ser publicada. Numa reconexão completa a
+     * LiveKit publica de novo sozinha; se ela não tiver publicado, publica aqui.
+     */
+    private suspend fun ensurePublished() {
+        delay(SETTLE_MS)
+        if (finished || reconnecting) return
+        val track = screenTrack ?: return
+        val local = room?.localParticipant ?: return
+        val published = local.trackPublications.values.any { it.track == track }
+        if (!published) {
+            Log.w(TAG, "a tela não voltou depois de reconectar; publicando de novo")
+            val options = publishOptions ?: return
+            try {
+                if (!local.publishVideoTrack(track, options)) finish(getString(R.string.error_publish))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.e(TAG, "não deu para publicar a tela depois de reconectar", error)
+                finish(getString(R.string.error_publish))
+            }
+        }
+        liveLabel?.let { notify(getString(R.string.notification_live, it)) }
     }
 
     /** Quantos quadros de vídeo o WebRTC já mandou desta tela (`null`: ainda sem números). */
@@ -329,6 +383,8 @@ class StreamService : Service() {
         finished = true
         watchdog?.cancel()
         watchdog = null
+        afterReconnect?.cancel()
+        afterReconnect = null
         runCatching { wifiLock?.release() }
         wifiLock = null
         liveLabel = null
@@ -421,6 +477,7 @@ class StreamService : Service() {
         private const val EXTRA_PROJECTION = "projection"
         private const val WATCH_INTERVAL_MS = 2_000L
         private const val REPUBLISH_COOLDOWN_MS = 20_000L
+        private const val SETTLE_MS = 5_000L
 
         /** Começa a transmissão com a permissão de captura que o Android acabou de dar. */
         fun start(context: Context, projection: Intent) {
