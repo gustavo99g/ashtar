@@ -262,12 +262,26 @@ class StreamService : Service() {
      */
     private suspend fun watch() {
         val detector = StallDetector()
-        var lastRepublish = 0L
+        // Cada tentativa que não resolve sobe um degrau: publicar de novo, reconectar inteiro e,
+        // por fim, parar e pedir um toque para voltar (a captura do Android não se reabre sozinha).
+        var step = 0
+        var lastStep = 0L
+        var downSince = 0L
         while (scope.isActive && !finished) {
             delay(WATCH_INTERVAL_MS)
             val track = screenTrack ?: return
             val connected = room?.state == Room.State.CONNECTED
-            if (!connected || reconnecting || System.currentTimeMillis() < settleUntil) {
+            val now = System.currentTimeMillis()
+            if (!connected || reconnecting) {
+                if (downSince == 0L) downSince = now
+                if (now - downSince > STUCK_RECONNECT_MS) {
+                    giveUp()
+                    return
+                }
+            } else {
+                downSince = 0L
+            }
+            if (!connected || reconnecting || now < settleUntil) {
                 // Os números do WebRTC recomeçam com a publicação nova.
                 detector.reset()
                 continue
@@ -280,12 +294,30 @@ class StreamService : Service() {
                 StallDetector.Verdict.SendStuck -> {
                     // A rede pode ter acabado de cair: a LiveKit cuida disso, não o vigia.
                     if (room?.state != Room.State.CONNECTED || reconnecting) continue
-                    val now = System.currentTimeMillis()
-                    if (now - lastRepublish < REPUBLISH_COOLDOWN_MS) continue
-                    lastRepublish = now
-                    Log.w(TAG, "a imagem parou de sair; publicando a tela de novo")
+                    // Fazia tempo da última tentativa: o problema é novo, recomeça do primeiro degrau.
+                    if (now - lastStep > ESCALATE_WINDOW_MS) step = 0
+                    step++
+                    lastStep = now
                     notify(getString(R.string.notification_recovering))
-                    republish(track)
+                    when (step) {
+                        1 -> {
+                            Log.w(TAG, "a imagem parou de sair; publicando a tela de novo")
+                            republish(track)
+                        }
+                        2 -> {
+                            // Publicar de novo não resolveu: a conexão com o servidor está ruim
+                            // (no beta, depois de uma queda da rede o áudio voltava e o vídeo não).
+                            // O servidor manda o aparelho reconectar do zero, com a mesma captura.
+                            Log.w(TAG, "a imagem não voltou; reconectando do zero")
+                            runCatching {
+                                room?.sendSimulateScenario(Room.SimulateScenario.SERVER_LEAVE_FULL_RECONNECT)
+                            }.onFailure { Log.w(TAG, "não deu para pedir a reconexão", it) }
+                        }
+                        else -> {
+                            giveUp()
+                            return
+                        }
+                    }
                     detector.reset()
                 }
                 StallDetector.Verdict.CaptureIdle -> {
@@ -297,6 +329,29 @@ class StreamService : Service() {
                 }
             }
         }
+    }
+
+    /**
+     * Nada trouxe a imagem de volta: para a transmissão e deixa uma notificação que, num toque,
+     * transmite de novo (o Android pede a captura outra vez).
+     */
+    private fun giveUp() {
+        Log.w(TAG, "a imagem não voltou; parando e pedindo um toque para voltar")
+        finish(getString(R.string.stopped_stuck))
+        val again = PendingIntent.getActivity(
+            this,
+            2,
+            Intent(this, StreamNowActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stream)
+            .setContentTitle(getString(R.string.stopped_stuck))
+            .setContentText(getString(R.string.tap_to_stream_again))
+            .setContentIntent(again)
+            .setAutoCancel(true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(RETRY_NOTIFICATION_ID, notification)
     }
 
     /**
@@ -476,7 +531,9 @@ class StreamService : Service() {
         private const val ACTION_STOP = "com.gustavo99g.ashtar.transmissor.STOP"
         private const val EXTRA_PROJECTION = "projection"
         private const val WATCH_INTERVAL_MS = 2_000L
-        private const val REPUBLISH_COOLDOWN_MS = 20_000L
+        private const val ESCALATE_WINDOW_MS = 60_000L
+        private const val STUCK_RECONNECT_MS = 45_000L
+        private const val RETRY_NOTIFICATION_ID = 39
         private const val SETTLE_MS = 5_000L
 
         /** Começa a transmissão com a permissão de captura que o Android acabou de dar. */
