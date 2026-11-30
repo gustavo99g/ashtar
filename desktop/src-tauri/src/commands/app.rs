@@ -90,21 +90,38 @@ pub async fn set_hardware_acceleration(app: AppHandle, enabled: bool) -> Result<
     Ok(())
 }
 
+/// Se a janela estava maximizada quando entrou na tela cheia: ao sair, ela volta maximizada.
+static WAS_MAXIMIZED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Põe a janela em tela cheia (ou tira), para a tela cheia da transmissão.
 ///
-/// Além da tela cheia do Tauri, avisa a barra de tarefas do Windows (`MarkFullscreenWindow`). Sem
-/// o aviso, ela ficava por cima da parte de baixo da tela cheia a partir da segunda vez no mesmo
-/// monitor: o Windows só reconhecia a janela como tela cheia na primeira.
+/// A janela maximizada sai do maximizado antes (v0.9.2): o Windows prende uma janela maximizada à
+/// área de trabalho, sem a barra de tarefas, e a tela cheia a partir dela deixava a faixa cinza da
+/// barra embaixo (com a janela menor que a tela, funcionava). Ao sair, ela volta a ser maximizada.
+/// Além disso, avisa a barra de tarefas (`MarkFullscreenWindow`) para ela ficar atrás.
 ///
 /// Síncrono de propósito: assim roda na thread principal, onde o COM da janela já está pronto.
 #[tauri::command]
 pub fn set_stage_fullscreen(app: AppHandle, on: bool) -> Result<(), AppError> {
+    use std::sync::atomic::Ordering;
+
     let window = app
         .get_webview_window("main")
         .ok_or_else(|| AppError::Internal("sem a janela principal".into()))?;
-    window
-        .set_fullscreen(on)
-        .map_err(|error| AppError::Internal(format!("tela cheia: {error}")))?;
+    let failed = |error: tauri::Error| AppError::Internal(format!("tela cheia: {error}"));
+    if on {
+        let maximized = window.is_maximized().unwrap_or(false);
+        WAS_MAXIMIZED.store(maximized, Ordering::Relaxed);
+        if maximized {
+            window.unmaximize().map_err(failed)?;
+        }
+        window.set_fullscreen(true).map_err(failed)?;
+    } else {
+        window.set_fullscreen(false).map_err(failed)?;
+        if WAS_MAXIMIZED.swap(false, Ordering::Relaxed) {
+            window.maximize().map_err(failed)?;
+        }
+    }
     #[cfg(windows)]
     match window.hwnd() {
         Ok(hwnd) => {
@@ -114,6 +131,11 @@ pub fn set_stage_fullscreen(app: AppHandle, on: bool) -> Result<(), AppError> {
         }
         Err(error) => tracing::warn!(%error, "sem o HWND da janela"),
     }
+    tracing::info!(
+        on,
+        maximized = WAS_MAXIMIZED.load(Ordering::Relaxed),
+        "tela cheia da transmissão"
+    );
     Ok(())
 }
 

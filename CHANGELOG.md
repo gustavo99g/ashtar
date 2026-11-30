@@ -1,5 +1,9 @@
 # O que há de novo no Ashtar
 
+## 0.9.2
+
+- A tela cheia da transmissão não mostra mais a faixa cinza da barra de tarefas embaixo a partir da segunda vez no mesmo monitor.
+
 ## 0.9.1
 
 - O emoji de um som agora é escolhido no seletor de emoji e pode ser um dos emojis do grupo.
