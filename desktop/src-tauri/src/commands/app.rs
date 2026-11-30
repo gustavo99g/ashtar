@@ -90,100 +90,53 @@ pub async fn set_hardware_acceleration(app: AppHandle, enabled: bool) -> Result<
     Ok(())
 }
 
+/// Se a janela estava maximizada quando entrou na tela cheia: ao sair, ela volta maximizada.
+static WAS_MAXIMIZED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Põe a janela em tela cheia (ou tira), para a tela cheia da transmissão.
 ///
-/// Além da tela cheia do Tauri, avisa a barra de tarefas do Windows (`MarkFullscreenWindow`). Sem
-/// o aviso, ela ficava por cima da parte de baixo da tela cheia a partir da segunda vez no mesmo
-/// monitor: o Windows só reconhecia a janela como tela cheia na primeira.
+/// A janela maximizada sai do maximizado antes (v0.9.2): o Windows prende uma janela maximizada à
+/// área de trabalho, sem a barra de tarefas, e a tela cheia a partir dela deixava a faixa cinza da
+/// barra embaixo (com a janela menor que a tela, funcionava). Ao sair, ela volta a ser maximizada.
+/// Além disso, avisa a barra de tarefas (`MarkFullscreenWindow`) para ela ficar atrás.
 ///
 /// Síncrono de propósito: assim roda na thread principal, onde o COM da janela já está pronto.
 #[tauri::command]
 pub fn set_stage_fullscreen(app: AppHandle, on: bool) -> Result<(), AppError> {
+    use std::sync::atomic::Ordering;
+
     let window = app
         .get_webview_window("main")
         .ok_or_else(|| AppError::Internal("sem a janela principal".into()))?;
-    window
-        .set_fullscreen(on)
-        .map_err(|error| AppError::Internal(format!("tela cheia: {error}")))?;
+    let failed = |error: tauri::Error| AppError::Internal(format!("tela cheia: {error}"));
+    if on {
+        let maximized = window.is_maximized().unwrap_or(false);
+        WAS_MAXIMIZED.store(maximized, Ordering::Relaxed);
+        if maximized {
+            window.unmaximize().map_err(failed)?;
+        }
+        window.set_fullscreen(true).map_err(failed)?;
+    } else {
+        window.set_fullscreen(false).map_err(failed)?;
+        if WAS_MAXIMIZED.swap(false, Ordering::Relaxed) {
+            window.maximize().map_err(failed)?;
+        }
+    }
     #[cfg(windows)]
     match window.hwnd() {
         Ok(hwnd) => {
             if let Err(error) = mark_fullscreen(hwnd.0, on) {
                 tracing::warn!(%error, on, "a barra de tarefas não aceitou o aviso de tela cheia");
             }
-            if on {
-                // O HWND como número: o ponteiro não passa entre threads.
-                let raw = hwnd.0 as isize;
-                let app = app.clone();
-                std::thread::spawn(move || {
-                    // Depois de o Tauri terminar de pôr a janela no tamanho do monitor.
-                    std::thread::sleep(std::time::Duration::from_millis(150));
-                    let _ = app.run_on_main_thread(move || {
-                        reassert_fullscreen(raw as *mut std::ffi::c_void);
-                    });
-                });
-            }
         }
         Err(error) => tracing::warn!(%error, "sem o HWND da janela"),
     }
+    tracing::info!(
+        on,
+        maximized = WAS_MAXIMIZED.load(Ordering::Relaxed),
+        "tela cheia da transmissão"
+    );
     Ok(())
-}
-
-/// A segunda tela cheia no mesmo monitor (v0.9.1): mesmo com o `MarkFullscreenWindow`, a barra de
-/// tarefas ficava por cima, como uma faixa cinza embaixo; trocar de monitor zerava. O Windows guarda
-/// por monitor que a janela já cobriu a tela e, na segunda vez, com o mesmo retângulo de antes, não
-/// recalcula. Aqui a janela muda de tamanho de verdade (1 px a mais, depois o do monitor), vem para
-/// a frente e o aviso vai de novo, para o Windows reconhecer a tela cheia outra vez.
-#[cfg(windows)]
-fn reassert_fullscreen(hwnd: *mut std::ffi::c_void) {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
-    };
-    use windows::Win32::UI::WindowsAndMessaging::{
-        SetForegroundWindow, SetWindowPos, HWND_TOP, SWP_FRAMECHANGED, SWP_NOOWNERZORDER,
-        SWP_SHOWWINDOW,
-    };
-
-    let window = HWND(hwnd);
-    // SAFETY: `hwnd` é a janela principal, viva enquanto o app roda; tudo na thread principal.
-    unsafe {
-        let monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
-        let mut info = MONITORINFO {
-            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
-        if !GetMonitorInfoW(monitor, &mut info).as_bool() {
-            tracing::warn!("tela cheia: sem as medidas do monitor");
-            return;
-        }
-        let rc = info.rcMonitor;
-        let (width, height) = (rc.right - rc.left, rc.bottom - rc.top);
-        let flags = SWP_FRAMECHANGED | SWP_NOOWNERZORDER | SWP_SHOWWINDOW;
-        let _ = SetWindowPos(
-            window,
-            Some(HWND_TOP),
-            rc.left,
-            rc.top,
-            width,
-            height + 1,
-            flags,
-        );
-        let _ = SetWindowPos(
-            window,
-            Some(HWND_TOP),
-            rc.left,
-            rc.top,
-            width,
-            height,
-            flags,
-        );
-        let _ = SetForegroundWindow(window);
-    }
-    if let Err(error) = mark_fullscreen(hwnd, true) {
-        tracing::warn!(%error, "a barra de tarefas não aceitou o aviso de tela cheia (de novo)");
-    }
-    tracing::info!("tela cheia: janela no tamanho do monitor e aviso à barra de tarefas");
 }
 
 /// Diz à barra de tarefas que a janela `hwnd` está (ou não) em tela cheia, para ela ficar atrás.
