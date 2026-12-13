@@ -2,7 +2,7 @@
 
 ## 1.0.0
 
-- O Ashtar chegou à 1.0. Lá em agosto ele era só uma ideia: transmitir o jogo para vocês sem a imagem travar. Quatro meses e muitas madrugadas depois, ele tem nome, se atualiza sozinho e tem ligações, salas, várias transmissões ao mesmo tempo, soundboard e agora o overlay. Nada disso existiria sem vocês. Obrigado por cada teste, cada reclamação, cada print de erro, por terem tido paciência com cada versão quebrada e por continuarem voltando para a sala noite após noite. A noite do Game Awards, com todo mundo assistindo junto sem engasgar, foi quando eu vi que tinha valido a pena. Esta versão é de vocês. Nos vemos na sala.
+- O Ashtar chegou à 1.0. Lá em agosto ele era só uma ideia: transmitir o jogo para vocês sem a imagem travar. Quatro meses e muitas madrugadas depois, ele tem nome, se atualiza sozinho e tem ligações, salas, várias transmissões ao mesmo tempo, soundboard e agora o overlay. Nada disso existiria sem vocês. Obrigado por cada teste, cada reclamação, cada print de erro, por terem tido paciência com cada versão quebrada e por continuarem voltando para a sala noite após noite. Esta versão é de vocês. Nos vemos na sala.
 - Overlay: num jogo em tela cheia sem bordas, ou num vídeo em tela cheia, a sala de voz aparece por cima, com quem está e quem fala, o selo TRANSMITINDO com quantos assistem e o aviso "Você está mudo" quando você fala com o microfone desativado. O mouse e o teclado continuam no jogo.
 - Aperte Alt + X no jogo para abrir o overlay: mute, desligue o áudio, saia da sala, entre em outra ou transmita o jogo sem sair dele. Na transmissão, troque a qualidade e o áudio, pause ou pare. Esc volta ao jogo.
 - No overlay aberto, o alfinete fixa o cartão por cima do jogo, e arrastar pelo título muda o lugar.
