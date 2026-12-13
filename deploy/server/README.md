@@ -26,6 +26,7 @@ app ──UDP 7882 / TCP 7881 / TURN 3478──→ LiveKit                      
 | `livekit.yaml.template` | Config do LiveKit; o `setup.sh` preenche domínio, chave e segredo. |
 | `Caddyfile.template` | HTTPS dos domínios; o bloco da API só entra quando há domínio da API. |
 | `backup.sh` | Backup do banco no R2 e a cópia das fotos, emojis e sons; o `setup.sh` agenda para as 22:30. |
+| `medir.sh` | Mede a VPS numa noite de uso (CPU, rede, pessoas e quem assiste); veja "Medir uma noite cheia". |
 
 Gerados pelo `setup.sh`, só na VPS (estão no `.gitignore`): `.env` (domínios, chave do LiveKit, R2),
 `api.env` (variáveis da API), `livekit.yaml` e `Caddyfile`. O banco fica em `data/`.
@@ -204,6 +205,42 @@ direto para a API, que corta no limite.
 
 No UptimeRobot, um monitor HTTP(S) para `https://api.ashtar.app.br/health` a cada 5 minutos, com aviso pelo app
 do celular. Teste uma vez com `docker compose stop api`.
+
+### Medir uma noite cheia
+
+O `medir.sh` anota, a cada 15 s, a CPU, a memória e a rede da VPS, a CPU e a memória do LiveKit e da API, e, pelas
+métricas do LiveKit, quantas salas, pessoas e transmissões há e quantas assinaturas de vídeo (cada uma é uma pessoa
+assistindo uma tela ou uma câmera). Serve para saber até quantas pessoas assistindo a VPS aguenta. Ele só lê: não muda
+nada no servidor.
+
+**Uma vez só, antes da primeira medição:** as métricas do LiveKit ficam ligadas no `livekit.yaml.template`
+(`prometheus.port: 6789`, só no 127.0.0.1). Para a VPS pegar, com **ninguém numa sala** (reiniciar o LiveKit derruba
+as chamadas):
+
+```bash
+# no seu PC, na raiz do repositório, com o branch certo (veja "Levar os arquivos para a VPS")
+scp -r deploy/server/. root@87.254.22.4:/root/ashtar/
+
+# na VPS
+cd /root/ashtar
+./setup.sh                     # gera o livekit.yaml de novo; chave, segredo e o resto do .env ficam
+docker compose up -d livekit
+curl -s 127.0.0.1:6789/metrics | grep livekit_participant_total   # tem de responder
+```
+
+**Na noite:** comece um pouco antes de o pessoal entrar e pare quando todos saírem.
+
+```bash
+cd /root/ashtar
+tmux new -s medir './medir.sh'   # Ctrl+B e D para sair sem parar; tmux attach -t medir para voltar
+```
+
+Sem o `tmux` na VPS: `apt-get install -y tmux`.
+
+O Ctrl+C para e mostra o resumo: a média e o pico de cada coluna, com a hora do pico. A medição fica em
+`data/medicoes/<data>_<hora>.csv` (abre no Excel), e `./medir.sh resumo data/medicoes/<arquivo>.csv` mostra o resumo
+de novo. Anote no `NOTES.md` o pico de `assinaturas_video`, o de `rede_saida_mbps` e o de `cpu_vps_pct` na mesma
+hora: é a conta de quanto cada pessoa assistindo custa.
 
 ## Manutenção
 

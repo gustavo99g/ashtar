@@ -37,5 +37,11 @@ webhook:
   urls:
     - http://127.0.0.1:3000/webhooks/livekit
 
+# Métricas para o medir.sh (plano da v1.0): pessoas, transmissões, quem assiste e o tráfego da mídia.
+# Elas escutam nos mesmos bind_addresses do sinal, ou seja, só no 127.0.0.1, e o firewall não abre a
+# porta: ninguém de fora lê.
+prometheus:
+  port: 6789
+
 logging:
   level: info
