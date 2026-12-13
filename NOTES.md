@@ -41,8 +41,7 @@ Base: a `dev` com a `0.9.2` e o PR #50 (`2b4c87d`). A `main` está na `0.9.0` (P
 - [ ] **O Odin 3 fora do critério da 1.0** (decisão 26), com o caso M19 que não bloqueia. Concorda?
 - [ ] **Assistir fixado no overlay** (o quadro "Overlay — assistindo por cima do jogo") fica para depois da 1.0
       (decisão 16), porque precisa de uma segunda conexão na LiveKit. Concorda, ou ele é parte do que você quer?
-- [ ] **O atalho `Alt + \``** (o do canvas): no teclado ABNT2 a crase fica em outra tecla e pode exigir Shift.
-      Manter, ou usar `Shift + Tab`/`Ctrl + \`` como padrão? Dá para trocar nas configurações de qualquer jeito.
+- [x] **O atalho:** `Alt + Z` por padrão no lugar do `Alt + \`` do canvas (Kid, 13/12: no ABNT2 a crase é tecla morta).
 - [ ] **As chaves** (decisão 7): a `TAURI_SIGNING_PRIVATE_KEY`, a senha dela e o keystore do Android existem fora do
       GitHub? Se só estão nos segredos do repositório, não dá para ler de volta; uma chave nova do updater obriga
       todo mundo a reinstalar uma vez.
@@ -89,6 +88,8 @@ O código está no PR #51 (13/12). Cada item fica aberto até passar no Windows,
 - [ ] A janela, fora da captura, passiva, no monitor do jogo (decisões 9, 10 e 13). (M20, M24)
 - [ ] Quando aparece: jogo reconhecido ou janela que cobre o monitor; tela cheia exclusiva não (decisões 11 e 12).
       (M22, M23)
+      Kid, 13/12: num vídeo do YouTube em tela cheia (aplicativo em tela cheia) funcionou e ele gostou do resultado;
+      faltam o jogo e a tela cheia exclusiva.
 - [ ] O cartão da sala, o selo da transmissão, o aviso de mudo, o aviso do atalho, a dica de entrada (decisão 17).
       (M20)
 - [ ] As notificações no overlay (decisão 18). (A24)

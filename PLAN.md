@@ -66,7 +66,7 @@ Levantado na `dev` (`2b4c87d`) e nas conversas anteriores, para o plano não ref
 **O overlay no canvas** (linha "Overlay")
 
 - "Overlay — no jogo": o cartão da sala (quem está, quem fala), o selo TRANSMITINDO com o tempo e quantos assistem, as
-  notificações embaixo à direita e, ao entrar no jogo, "Ashtar ativo · aperte Alt + ` para abrir".
+  notificações embaixo à direita e, ao entrar no jogo, "Ashtar ativo · aperte Alt + Z para abrir".
 - "Overlay — aberto pelo atalho": o jogo escurece e o overlay pega o mouse e o teclado. Dois cartões: a sala (mudo,
   sair) e a sua transmissão (qualidade, áudio, pausar, parar). O alfinete fixa um cartão no jogo; arrastar pelo título
   muda de lugar. "Esc para voltar ao jogo".
@@ -75,7 +75,7 @@ Levantado na `dev` (`2b4c87d`) e nas conversas anteriores, para o plano não ref
 - "Overlay — entrar numa sala": fora da voz, a lista de salas com quem está em cada e Entrar.
 - "Overlay — só quem fala", "aviso de mudo" ("Você está mudo · ninguém está te ouvindo" ao falar mutado), "atalho de
   mudo" (um aviso pequeno no alto que some em 2 s) e "pressionar para falar".
-- "Configurações — Overlay": ligar, o atalho (Alt + `), o canto do cartão de voz, todos ou só quem fala, a opacidade,
+- "Configurações — Overlay": ligar, o atalho (Alt + Z), o canto do cartão de voz, todos ou só quem fala, a opacidade,
   o aviso de mudo, as notificações (só menções, mostrar o texto) e a lista de jogos, onde cada um pode ser desligado
   ("útil com anticheat"). O próprio quadro diz: "Aparece por cima de jogos em tela cheia sem bordas. Em tela cheia
   exclusiva ele não aparece."
@@ -211,7 +211,7 @@ As Etapas 1 e 2 não dependem do overlay e podem andar ao mesmo tempo que as 3 a
     fala, o mudo e o surdo de cada um), o selo TRANSMITINDO com o tempo e quantos assistem, o aviso "Você está mudo"
     ao falar mutado (o mesmo detector de fala que acende o seu anel), o aviso pequeno do atalho de mudo e de surdo (2
     s, no alto), as notificações embaixo à direita e, ao entrar num jogo pela primeira vez na sessão, "Ashtar ativo ·
-    aperte Alt + ` para abrir" por 5 s. Fora da voz e sem notificação, o overlay passivo não mostra nada.
+    aperte Alt + Z para abrir" por 5 s. Fora da voz e sem notificação, o overlay passivo não mostra nada.
 18. **As notificações vão para o overlay** quando ele está visível. Hoje o `is_quiet` cala os avisos num jogo em tela
     cheia; com o overlay ligado, a mensagem aparece nele (por padrão só menções e conversas privadas; a mensagem dos
     canais é opção), com quem mandou e onde, e o texto só se a opção estiver ligada. A ligação recebida continua na

@@ -81,7 +81,7 @@ export interface OverlayState {
 	share: OverlayShare;
 	rooms: OverlayRoom[];
 	qualities: OverlayQuality[];
-	/** O nome do atalho de abrir ("Alt+`"), ou `null` sem atalho. */
+	/** O nome do atalho de abrir ("Alt+Z"), ou `null` sem atalho. */
 	shortcut: string | null;
 	/** O atalho de mudo, para o aviso no alto (quadro "Overlay — atalho de mudo"). */
 	muteShortcut: string | null;

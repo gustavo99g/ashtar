@@ -401,7 +401,7 @@ const CORNER_CLASS: Record<OverlayPrefs["corner"], string> = {
 	bottomRight: "bottom-6 right-6",
 };
 
-/** O nome do atalho como uma tecla só, como nos quadros: "Alt + `". */
+/** O nome do atalho como uma tecla só, como nos quadros: "Alt + Z". */
 function Kbd({ label, small = false }: { label: string; small?: boolean }) {
 	return (
 		<kbd

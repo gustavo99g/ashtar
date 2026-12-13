@@ -158,10 +158,10 @@ describe("Configurações › Atalhos", () => {
 		expect(useShortcuts.getState()).toMatchObject(DEFAULT_SHORTCUTS);
 	});
 
-	it("o atalho do overlay é Alt e a tecla do acento grave (ADR 0039)", () => {
+	it("o atalho do overlay é Alt+Z (ADR 0039)", () => {
 		expect(DEFAULT_SHORTCUTS.overlay).toEqual({
-			combo: { ctrl: false, shift: false, alt: true, win: false, key: 0xc0, mouse: null },
-			label: "Alt+`",
+			combo: { ctrl: false, shift: false, alt: true, win: false, key: 0x5a, mouse: null },
+			label: "Alt+Z",
 		});
 		// Quem nunca mexeu no atalho novo ganha o padrão; quem tirou, fica sem.
 		expect(readShortcuts({ mute: null }).overlay).toEqual(DEFAULT_SHORTCUTS.overlay);

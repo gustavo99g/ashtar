@@ -52,7 +52,7 @@ const GAME: OverlayView = {
 
 const IN_ROOM: OverlayState = {
 	...EMPTY_STATE,
-	shortcut: "Alt+`",
+	shortcut: "Alt+Z",
 	muteShortcut: "Ctrl+Shift+M",
 	qualities: [
 		{ id: "light", label: "Leve", spec: "720p · 60", description: "Leve." },
@@ -125,7 +125,7 @@ describe("o overlay", () => {
 		expect(screen.getByText("Jogatina")).toBeInTheDocument();
 		expect(screen.getByText("Ana")).toBeInTheDocument();
 		expect(screen.getByText("Ashtar ativo · aperte")).toBeInTheDocument();
-		expect(screen.getAllByText("Alt + `")[0]).toBeInTheDocument();
+		expect(screen.getAllByText("Alt + Z")[0]).toBeInTheDocument();
 		expect(overlayContent).toHaveBeenLastCalledWith(true);
 	});
 

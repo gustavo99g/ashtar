@@ -94,20 +94,23 @@ function ctrlAlt(digit: number): Shortcut {
 	};
 }
 
-/** O `VK_OEM_3`: a tecla do acento grave no teclado americano (a do apóstrofo no ABNT2). */
-const VK_OEM_3 = 0xc0;
+/** A tecla Z (o código virtual é o da letra maiúscula). */
+const VK_Z = 0x5a;
 
-/** `Alt+\``, o atalho do overlay (ADR 0039, decisão 14). */
+/**
+ * `Alt+Z`, o atalho do overlay (ADR 0039, decisão 14). O canvas usava `Alt+\``, mas no ABNT2 a
+ * crase é tecla morta e fica em outro lugar (Kid, 13/12).
+ */
 const OVERLAY_SHORTCUT: Shortcut = {
 	combo: {
 		ctrl: false,
 		shift: false,
 		alt: true,
 		win: false,
-		key: VK_OEM_3,
+		key: VK_Z,
 		mouse: null,
 	},
-	label: "Alt+`",
+	label: "Alt+Z",
 };
 
 export const DEFAULT_SHORTCUTS: Shortcuts = {
