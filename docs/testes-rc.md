@@ -227,7 +227,7 @@ Registro guarda "bloqueou os sons de" e "liberou os sons de".
 2. B fala; A fala com o microfone mutado; A aperta o atalho de mudo duas vezes.
 3. A troca o canto do cartão em Configurações › Overlay e liga "Só quem fala".
 
-**Tem de acontecer:** ao entrar no jogo, "Ashtar ativo · aperte Alt+Z para abrir" por 5 s; o cartão da sala com
+**Tem de acontecer:** ao entrar no jogo, "Ashtar ativo · aperte Alt+X para abrir" por 5 s; o cartão da sala com
 quem está, o anel em quem fala, o mudo e o surdo de cada um; "Você está mudo" quando A fala mutado; o aviso do atalho
 no alto, que some em 2 s; o mouse e o teclado continuam no jogo o tempo todo.
 
@@ -235,7 +235,7 @@ no alto, que some em 2 s; o mouse e o teclado continuam no jogo o tempo todo.
 
 ### M21 — Overlay aberto pelo atalho
 
-1. Com o jogo na frente, A aperta Alt+Z.
+1. Com o jogo na frente, A aperta Alt+X.
 2. Muta, desmuta, sai da sala, entra em outra pela lista e clica em Transmitir.
 3. Troca a qualidade e o áudio, pausa e para. Fixa o cartão da sala e arrasta pelo título.
 4. Aperta Esc.

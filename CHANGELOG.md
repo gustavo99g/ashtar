@@ -4,7 +4,7 @@
 
 - O Ashtar chegou à 1.0. Obrigado a todo mundo do grupo que testou, reclamou e ficou nas noites de jogo e de transmissão desde a primeira versão: foi o uso de vocês que fez ele chegar aqui.
 - Overlay: num jogo em tela cheia sem bordas, ou num vídeo em tela cheia, a sala de voz aparece por cima, com quem está e quem fala, o selo TRANSMITINDO com quantos assistem e o aviso "Você está mudo" quando você fala com o microfone desativado. O mouse e o teclado continuam no jogo.
-- Aperte Alt + Z no jogo para abrir o overlay: mute, desligue o áudio, saia da sala, entre em outra ou transmita o jogo sem sair dele. Na transmissão, troque a qualidade e o áudio, pause ou pare. Esc volta ao jogo.
+- Aperte Alt + X no jogo para abrir o overlay: mute, desligue o áudio, saia da sala, entre em outra ou transmita o jogo sem sair dele. Na transmissão, troque a qualidade e o áudio, pause ou pare. Esc volta ao jogo.
 - No overlay aberto, o alfinete fixa o cartão por cima do jogo, e arrastar pelo título muda o lugar.
 - No jogo, as mensagens privadas e as menções aparecem no overlay, embaixo à direita, só com quem mandou e onde. Dá para mostrar o texto em Configurações › Overlay.
 - O overlay fica fora da sua transmissão e dos prints: quem assiste vê só o jogo.

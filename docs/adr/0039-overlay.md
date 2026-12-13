@@ -78,5 +78,5 @@ aplicativos onde o overlay já abriu, cada um com a sua chave.
   (sem bordas, isso não tira o jogo da tela).
 - Assistir a transmissão de alguém fixada no overlay ficou fora da 1.0: precisa de uma segunda conexão na LiveKit só
   para assistir (o vídeo não passa de uma janela para outra). Está no `BACKLOG.md`.
-- O atalho padrão é `Alt+Z`. O canvas usava `Alt+\``, mas no ABNT2 a crase é tecla morta e fica em outro lugar
-  (Kid, 13/12). Dá para trocar em Configurações › Atalhos ou › Overlay.
+- O atalho padrão é `Alt+X`. O canvas usava `Alt+\``, mas no ABNT2 a crase é tecla
+  morta; e `Alt+Z` já é o overlay da AMD e da NVIDIA (Kid, 13/12). Dá para trocar em Configurações › Atalhos ou › Overlay.

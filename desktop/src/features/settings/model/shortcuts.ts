@@ -94,12 +94,9 @@ function ctrlAlt(digit: number): Shortcut {
 	};
 }
 
-/** A tecla Z (o código virtual é o da letra maiúscula). */
-const VK_Z = 0x5a;
-
 /**
- * `Alt+Z`, o atalho do overlay (ADR 0039, decisão 14). O canvas usava `Alt+\``, mas no ABNT2 a
- * crase é tecla morta e fica em outro lugar (Kid, 13/12).
+ * `Alt+X`, o atalho do overlay (ADR 0039, decisão 14). O canvas usava `Alt+\``, mas no ABNT2 a
+ * crase é tecla morta; e `Alt+Z` já é o overlay da AMD e da NVIDIA (Kid, 13/12).
  */
 const OVERLAY_SHORTCUT: Shortcut = {
 	combo: {
@@ -107,10 +104,10 @@ const OVERLAY_SHORTCUT: Shortcut = {
 		shift: false,
 		alt: true,
 		win: false,
-		key: VK_Z,
+		key: "X".charCodeAt(0),
 		mouse: null,
 	},
-	label: "Alt+Z",
+	label: "Alt+X",
 };
 
 export const DEFAULT_SHORTCUTS: Shortcuts = {

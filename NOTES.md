@@ -41,7 +41,8 @@ Base: a `dev` com a `0.9.2` e o PR #50 (`2b4c87d`). A `main` está na `0.9.0` (P
 - [ ] **O Odin 3 fora do critério da 1.0** (decisão 26), com o caso M19 que não bloqueia. Concorda?
 - [x] **Assistir fixado no overlay** (o quadro "Overlay — assistindo por cima do jogo") fica para depois da 1.0
       (decisão 16), porque precisa de uma segunda conexão na LiveKit. Kid concordou em 13/12; segue no BACKLOG.
-- [x] **O atalho:** `Alt + Z` por padrão no lugar do `Alt + \`` do canvas (Kid, 13/12: no ABNT2 a crase é tecla morta).
+- [x] **O atalho:** `Alt + X` por padrão no lugar do `Alt + \`` do canvas (Kid, 13/12: no ABNT2 a crase é
+      tecla morta, e `Alt + Z` já é o overlay da AMD e da NVIDIA).
 - [ ] **As chaves** (decisão 7): a `TAURI_SIGNING_PRIVATE_KEY`, a senha dela e o keystore do Android existem fora do
       GitHub? Se só estão nos segredos do repositório, não dá para ler de volta; uma chave nova do updater obriga
       todo mundo a reinstalar uma vez.
