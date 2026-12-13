@@ -67,6 +67,11 @@ flowchart LR
   bolinha de não lido na bandeja e na barra de tarefas. A mesma janela leva o cartão da ligação que toca
   (ADR 0023): o `notification-ring` manda o cartão, e o `notification-answer` traz Atender, Recusar ou
   Responder de volta à janela principal, que vem para a frente.
+- **`overlay/`**: o overlay por cima dos jogos (ADR 0039), a terceira janela (`overlay.html`). Uma
+  thread olha a janela em primeiro plano a cada 500 ms e decide (`decide.rs`, lógica pura) se ela é um
+  jogo ou um aplicativo em tela cheia; a janela ocupa o monitor do jogo, fora da captura, e só aparece
+  com algo a mostrar. O atalho a abre e devolve o foco ao jogo; as configurações ficam no
+  `overlay.json`. As notificações vão para ela quando está ativa.
 - **`commands/`**: a fronteira com o frontend. Os comandos só recebem argumentos, delegam ao
   `media/` e convertem o resultado. Nenhuma lógica de captura mora aqui.
 - **`media/`**: tudo que envolve a transmissão: a captura, o vídeo na GPU e a publicação.
@@ -140,6 +145,10 @@ flowchart LR
   contexto (status, foco, o que está aberto), a bolinha e o clique. A mesma feature desenha a janela
   dos avisos, que é a segunda página do app (`notifications.html`), e a tela Configurações ›
   Notificações.
+- **`features/overlay/`**: o overlay (ADR 0039). O `OverlayBridge`, na moldura, publica o resumo da
+  voz, da transmissão e das salas para o overlay (`overlay:state`) e faz os pedidos dele
+  (`overlay:action`); o `OverlayRoot` é a terceira página do app (`overlay.html`, entrada pela
+  `window.ts`); e a tela Configurações › Overlay.
 - **`features/calls/`**: as ligações privadas (ADR 0023). A máquina de estados fica em
   `model/machine.ts`, sem React (parado, chamando, tocando, conectando, em ligação e encerrada), e o
   `callStore` a guarda. O `CallBridge`, na moldura, faz a voz seguir a ligação: atender sai da sala e

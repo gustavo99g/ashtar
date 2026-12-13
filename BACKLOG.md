@@ -64,13 +64,20 @@ O que as notas da v0.2.2 à v0.8 tinham em aberto e não vale corrigir antes da 
 - [ ] Fechar uma conversa da lista, escondendo sem apagar (notas da v0.3).
 - [ ] Arrastar alguém para outra sala a partir da categoria recolhida (o `AvatarStrip`, notas da v0.5).
 
+## Depois da 1.0
+
+O primeiro item depois de a 1.0 fechar (decisão 16 do plano da v1.0): `1.0.x` ou parte da v1.1, a decidir.
+
+- [ ] **Assistir fixado no overlay** (o quadro "Overlay — assistindo por cima do jogo"): ver a transmissão de alguém
+      num cartão por cima do jogo. Precisa de uma segunda conexão na LiveKit só para assistir (o vídeo não passa de
+      uma janela para outra), uma identidade nova na API e o dobro de banda de quem assiste.
+
 ## Mais adiante
 
 As miniaturas foram adiantadas para a v0.2.4 e o aviso de conteúdo protegido entrou na v0.8; Linux, depois da v1.0; sem versão para funcionalidades novas de voz.
 
 - [ ] Suporte a Linux (risco principal: WebRTC no WebKitGTK) e versão web.
 - [ ] Qualquer funcionalidade nova de voz além do que já existe.
-- [ ] O overlay em jogos, desenhado no canvas e sem versão (a câmera entrou na v0.4).
 - [ ] `@todos`, silenciar com prazo e grupos privados com mais de duas pessoas (fora da v0.3).
 - [ ] Moderação nas ligações privadas e o "Jogando X" visível para os outros (fora da v0.8, 22/11).
 - [ ] Cópia dos anexos e das prévias fora da VPS: o R2 como segunda implementação do `FileStore` (ADR 0031), uma

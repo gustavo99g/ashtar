@@ -35,13 +35,16 @@ export {
 	shareSpec,
 } from "./model/shareInfo";
 export { NativeScreenShare } from "./native/NativeScreenShare";
+export { QUALITY_ORDER, QUALITY_PRESETS } from "./model/presets";
 export { setShareBlack, useShareIsBlack } from "./stores/blackStore";
 export {
 	closeSharePanel,
 	closeSourcePicker,
 	openSharePanel,
 	openSourcePicker,
+	quickShareChoice,
 	restartShare,
+	type ShareChoice,
 	shareProcessWindow,
 	useSharePanelOpen,
 	windowOfProcess,

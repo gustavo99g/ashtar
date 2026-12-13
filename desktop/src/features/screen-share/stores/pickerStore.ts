@@ -6,9 +6,9 @@
  * "Tentar de novo" do aviso de áudio.
  */
 import { create } from "zustand";
-import type { CaptureSource } from "@/lib/tauri/commands";
+import type { CaptureSource, Quality } from "@/lib/tauri/commands";
 import type { ScreenShareController, ShareRequest } from "../model/controller";
-import { useShareDefaults } from "./shareDefaultsStore";
+import { type ShareAudioChoice, useShareDefaults } from "./shareDefaultsStore";
 
 /** `start`: começa uma transmissão. `change`: troca a fonte da que está no ar. */
 export type PickerMode = "start" | "change";
@@ -87,24 +87,43 @@ export function windowOfProcess(
 	return windows.find((source) => !source.minimized) ?? windows[0] ?? null;
 }
 
+/** A qualidade, o áudio e o cursor de um Transmitir rápido (o cartão do jogo, o overlay). */
+export interface ShareChoice {
+	quality: Quality;
+	audio: ShareAudioChoice;
+	cursor: boolean;
+}
+
 /**
- * O pedido do Transmitir do cartão do jogo (ADR 0033, decisão 6): a qualidade, o áudio e o cursor
- * do último início pelo seletor, ou o padrão das configurações.
+ * A escolha do Transmitir rápido (ADR 0033, decisão 6): a qualidade, o áudio e o cursor do último
+ * início pelo seletor, ou o padrão das configurações.
  */
-export function quickShareRequest(source: CaptureSource): ShareRequest {
+export function quickShareChoice(): ShareChoice {
 	const last = usePickerStore.getState().lastRequest;
 	const defaults = useShareDefaults.getState();
-	const audio = last?.audio.mode ?? defaults.audio;
+	return {
+		quality: last?.quality ?? defaults.quality,
+		audio: last?.audio.mode ?? defaults.audio,
+		cursor: last?.cursor ?? true,
+	};
+}
+
+/** O pedido do Transmitir rápido para `source`, com a escolha dada ou a de sempre. */
+export function quickShareRequest(
+	source: CaptureSource,
+	choice: ShareChoice = quickShareChoice(),
+): ShareRequest {
+	const last = usePickerStore.getState().lastRequest;
 	return {
 		source,
-		quality: last?.quality ?? defaults.quality,
+		quality: choice.quality,
 		audio:
-			audio === "application"
+			choice.audio === "application"
 				? source.processId == null
 					? { mode: "off" }
 					: { mode: "application", processId: source.processId }
-				: { mode: audio },
-		cursor: last?.cursor ?? true,
+				: { mode: choice.audio },
+		cursor: choice.cursor,
 		leveler: last?.leveler,
 	};
 }
@@ -116,13 +135,14 @@ export function quickShareRequest(source: CaptureSource): ShareRequest {
 export async function shareProcessWindow(
 	controller: ScreenShareController,
 	processId: number,
+	choice?: ShareChoice,
 ): Promise<boolean> {
 	const source = windowOfProcess(await controller.listSources(), processId);
 	if (!source) return false;
 	if (controller.getState().status === "active") {
 		await changeSource(controller, source);
 	} else {
-		await startShare(controller, quickShareRequest(source));
+		await startShare(controller, quickShareRequest(source, choice));
 	}
 	return true;
 }

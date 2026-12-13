@@ -39,6 +39,7 @@ import {
 	ProfileSettingsRoute,
 	ShortcutsSettingsRoute,
 	ActivitySettingsRoute,
+	OverlaySettingsRoute,
 	VoiceSettingsRoute,
 } from "@/routes/settings";
 import { StartRoute } from "@/routes/start";
@@ -81,6 +82,7 @@ export const routes: RouteObject[] = [
 							{ path: "devices", element: <DevicesSettingsRoute /> },
 							{ path: "shortcuts", element: <ShortcutsSettingsRoute /> },
 							{ path: "activity", element: <ActivitySettingsRoute /> },
+							{ path: "overlay", element: <OverlaySettingsRoute /> },
 							{
 								path: "notifications",
 								element: <NotificationsSettingsRoute />,

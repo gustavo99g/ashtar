@@ -547,6 +547,17 @@ impl Activity {
         }
     }
 
+    /// O nome do jogo do processo `pid` (`.exe` em `exe`), se for um jogo: dos abertos ou, se a
+    /// volta ainda não o viu (ou a chave geral está desligada), pelo catálogo. Um jogo escondido na
+    /// Atividade continua sendo jogo para o overlay (ADR 0039).
+    pub fn game_of(&self, pid: u32, exe: &str) -> Option<String> {
+        let state = self.lock();
+        if let Some(name) = state.open.name_of(pid) {
+            return Some(name.to_owned());
+        }
+        state.catalog.recognize(exe).map(|game| game.name)
+    }
+
     /// O `ETag` da cópia da lista do Discord, para o app pedir com `If-None-Match`.
     pub fn detectable_etag(&self) -> Option<String> {
         self.lock().detectable_etag.clone()
@@ -564,6 +575,11 @@ impl Activity {
         state.detectable_etag = Some(copy.etag);
         self.rebuild(&mut state);
     }
+}
+
+/// O `.exe` do processo dono da janela `hwnd` (o overlay pergunta pela janela em primeiro plano).
+pub fn window_exe(hwnd: u64) -> Option<String> {
+    platform::window_exe(hwnd)
 }
 
 fn now_ms() -> i64 {

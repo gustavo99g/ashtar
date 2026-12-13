@@ -100,6 +100,7 @@ export function SettingsLayout() {
 					<MenuItem to={paths.settings.voice}>Voz e vídeo</MenuItem>
 					<MenuItem to={paths.settings.shortcuts}>Atalhos</MenuItem>
 					<MenuItem to={paths.settings.activity}>Atividade</MenuItem>
+					<MenuItem to={paths.settings.overlay}>Overlay</MenuItem>
 					<MenuItem to={paths.settings.notifications}>Notificações</MenuItem>
 					<MenuItem to={paths.settings.app}>Aplicativo</MenuItem>
 				</MenuGroup>

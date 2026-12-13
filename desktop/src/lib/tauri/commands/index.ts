@@ -9,6 +9,7 @@ export * from "./files";
 export { type AppError, type AppErrorKind, isAppError } from "./core";
 export * from "./identity";
 export * from "./notifications";
+export * from "./overlay";
 export * from "./power";
 export * from "./presence";
 export * from "./screen-share";

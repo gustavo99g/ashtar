@@ -312,6 +312,7 @@ impl Publisher {
         let room = join(target, on_lost)?;
         let old = std::mem::replace(&mut self.room, room);
         // A sala de antes já caiu; sair dela só solta o que sobrou.
+        crate::logging::screen_ending();
         if let Err(error) = async_runtime::block_on(old.close()) {
             warn!(target: "media", %error, "a :screen antiga não saiu direito");
         }
@@ -544,6 +545,8 @@ impl Publisher {
     ///
     /// Até a LiveKit confirmar (ou falhar).
     pub fn close(self) {
+        // A LiveKit ainda tenta renegociar com a sala fechada e registra um ERROR inofensivo.
+        crate::logging::screen_ending();
         drop(self._requests);
         if let Err(error) = async_runtime::block_on(self.room.close()) {
             warn!(target: "media", %error, "a :screen não saiu da sala direito");

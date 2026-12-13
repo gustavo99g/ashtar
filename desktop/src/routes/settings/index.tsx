@@ -12,6 +12,7 @@ import { ActivitySettings } from "@/features/activity";
 import { InvitesSettings } from "@/features/invites";
 import { MembersSettings } from "@/features/members";
 import { NotificationsSettings } from "@/features/notifications";
+import { OverlaySettings } from "@/features/overlay";
 import { AppSettings } from "@/features/updater";
 import { StreamDevicesSettings } from "@/features/screen-share";
 import { useVoice, VoiceSettings } from "@/features/voice";
@@ -42,6 +43,10 @@ export function ShortcutsSettingsRoute() {
 
 export function ActivitySettingsRoute() {
 	return <ActivitySettings />;
+}
+
+export function OverlaySettingsRoute() {
+	return <OverlaySettings />;
 }
 
 export function NotificationsSettingsRoute() {

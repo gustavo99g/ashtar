@@ -21,6 +21,8 @@ const DESCRIPTIONS: Partial<Record<ShortcutId, string>> = {
 	screenshot:
 		"Copia a transmissão em foco (ou a que você assiste, ou a sua) para a área de transferência.",
 	sound1: "O som que você pôs no lugar 1 da grade de Sons, na sala ou na ligação.",
+	overlay:
+		"Com um jogo ou aplicativo em tela cheia na frente: abre o overlay, e de novo volta ao jogo.",
 };
 
 export function ShortcutsSettings() {
@@ -61,6 +63,9 @@ export function ShortcutsSettings() {
 			</Group>
 			<Group title="Transmissão">
 				<ShortcutRow id="screenshot" recorder={recorder} />
+			</Group>
+			<Group title="Overlay">
+				<ShortcutRow id="overlay" recorder={recorder} />
 			</Group>
 			<Group title="Soundboard">
 				{(["sound1", "sound2", "sound3", "sound4"] as const).map((id) => (
@@ -227,6 +232,32 @@ export function PushToTalkShortcut({ active }: { active: boolean }) {
 			{active && !shortcut && recorder.recording !== "ptt" && (
 				<span role="alert" className="text-xs text-warning-text">
 					Sem um atalho, o microfone não abre. Grave um para falar.
+				</span>
+			)}
+		</div>
+	);
+}
+
+/**
+ * O atalho do overlay em Configurações › Overlay (quadro "Configurações — Overlay"): o mesmo da
+ * tela Atalhos, e mudar num muda no outro.
+ */
+export function OverlayShortcut() {
+	const recorder = useShortcutRecorder();
+	const shortcut = useShortcuts((state) => state.overlay);
+	return (
+		<div className="flex flex-col items-end gap-1.5">
+			<RecorderControls
+				id="overlay"
+				name={SHORTCUT_NAMES.overlay}
+				recorder={recorder}
+				label={shortcut?.label ?? null}
+				onRemove={() => setShortcut("overlay", null)}
+			/>
+			{recorder.conflict && (
+				<span role="alert" className="text-xs text-warning-text">
+					Já é o atalho de {SHORTCUT_NAMES[recorder.conflict]}. Escolha
+					outra tecla.
 				</span>
 			)}
 		</div>
