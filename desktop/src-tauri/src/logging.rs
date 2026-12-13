@@ -15,6 +15,10 @@
 //! - toda thread criada no projeto deve ter nome (`thread::Builder::name`),
 //!   que aparece em cada linha e no log de panic.
 
+mod quiet;
+
+pub use quiet::ending as screen_ending;
+
 use std::io;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -61,6 +65,7 @@ pub fn init() -> LateFile {
 
     tracing_subscriber::registry()
         .with(env_filter())
+        .with(quiet::QuietEnding)
         .with(fmt::layer().with_thread_names(true))
         .with(
             fmt::layer()
