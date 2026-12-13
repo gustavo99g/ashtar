@@ -17,7 +17,9 @@ import { useActivityStore } from "@/features/activity";
 import { allChannels, useOptionalChannelLayout } from "@/features/channels";
 import { useSession } from "@/features/identity";
 import {
+	quickShareChoice,
 	type ScreenShareController,
+	type ShareChoice,
 	shareProcessWindow,
 	useScreenShareState,
 	useShareViewerList,
@@ -27,6 +29,7 @@ import {
 	shareGame,
 	useConnectedRoomName,
 	useLiveMembers,
+	useInputChoice,
 	useMutedWarningVisible,
 	useVoice,
 	voiceKeys,
@@ -179,6 +182,9 @@ export function OverlayBridge() {
 	const share = useScreenShareState(voice.screenShare);
 	const viewers = useShareViewerList((state) => state.viewers.length);
 	const shortcut = useShortcuts((state) => state.overlay?.label ?? null);
+	const muteShortcut = useShortcuts((state) => state.mute?.label ?? null);
+	const pttKey = useShortcuts((state) => state.ptt?.label ?? "");
+	const pushToTalk = useInputChoice((state) => state.mode === "ptt");
 	const inVoice = voice.voiceKind !== null;
 	const rooms = useOverlayRooms(view.active && !inVoice);
 
@@ -201,13 +207,30 @@ export function OverlayBridge() {
 							serverMuted: voice.serverMuted,
 							members,
 							mutedWarning,
+							pushToTalk: pushToTalk ? pttKey : null,
 						},
 			share: shareSummary(voice.screenShare, share, viewers, view),
 			rooms,
 			qualities: OVERLAY_QUALITIES,
 			shortcut,
+			muteShortcut,
+			// Lido na hora: muda só quando alguém transmite pelo seletor ou nas configurações.
+			next: quickShareChoice(),
 		}),
-		[voice, roomName, members, mutedWarning, share, viewers, view, rooms, shortcut],
+		[
+			voice,
+			roomName,
+			members,
+			mutedWarning,
+			pushToTalk,
+			pttKey,
+			share,
+			viewers,
+			view,
+			rooms,
+			shortcut,
+			muteShortcut,
+		],
 	);
 
 	const serialized = JSON.stringify(state);
@@ -249,17 +272,26 @@ export async function act(action: OverlayAction, voice: Voice): Promise<void> {
 			return;
 		case "share": {
 			if (!controller) return;
+			const picked = action.choice;
+			const choice =
+				picked && OVERLAY_QUALITIES.some((q) => q.id === picked.quality)
+					? (picked as ShareChoice)
+					: undefined;
 			const game = useActivityStore.getState().game;
 			if (
 				action.game &&
 				game &&
 				(game.pid === action.pid || game.family.includes(action.pid))
 			) {
-				await shareGame(controller, game);
+				await shareGame(controller, game, choice);
 				return;
 			}
 			try {
-				const found = await shareProcessWindow(controller, action.pid);
+				const found = await shareProcessWindow(
+					controller,
+					action.pid,
+					choice,
+				);
 				if (!found)
 					failed(
 						"Não deu para transmitir",

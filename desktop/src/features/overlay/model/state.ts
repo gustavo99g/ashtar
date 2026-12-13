@@ -38,12 +38,28 @@ export interface OverlayVoice {
 	members: OverlayMember[];
 	/** "Você está mudo": falou com o microfone mutado (o mesmo aviso do painel de voz). */
 	mutedWarning: boolean;
+	/**
+	 * No Pressionar para falar, a tecla ("V"), ou `""` sem atalho; `null` na detecção de voz
+	 * (quadro "Overlay — pressionar para falar").
+	 */
+	pushToTalk: string | null;
+}
+
+export type OverlayAudio = "off" | "application" | "system";
+
+/** A qualidade, o áudio e o cursor que o Transmitir do overlay usa (o mesmo do cartão do jogo). */
+export interface OverlayShareChoice {
+	quality: string;
+	audio: OverlayAudio;
+	cursor: boolean;
 }
 
 export interface OverlayQuality {
 	id: string;
 	label: string;
 	spec: string;
+	/** "Para jogos e vídeos: prioriza a fluidez." */
+	description: string;
 }
 
 export interface OverlayShare {
@@ -54,7 +70,7 @@ export interface OverlayShare {
 	viewers: number;
 	quality: string | null;
 	/** O áudio da transmissão: desligado, do aplicativo ou de todo o sistema. */
-	audio: "off" | "application" | "system";
+	audio: OverlayAudio;
 	paused: boolean;
 	/** Transmitindo justamente o jogo ou o aplicativo do overlay. */
 	sharingTarget: boolean;
@@ -67,6 +83,10 @@ export interface OverlayState {
 	qualities: OverlayQuality[];
 	/** O nome do atalho de abrir ("Alt+`"), ou `null` sem atalho. */
 	shortcut: string | null;
+	/** O atalho de mudo, para o aviso no alto (quadro "Overlay — atalho de mudo"). */
+	muteShortcut: string | null;
+	/** O que o Transmitir já vem marcado. */
+	next: OverlayShareChoice;
 }
 
 export const EMPTY_STATE: OverlayState = {
@@ -84,6 +104,8 @@ export const EMPTY_STATE: OverlayState = {
 	rooms: [],
 	qualities: [],
 	shortcut: null,
+	muteShortcut: null,
+	next: { quality: "", audio: "application", cursor: true },
 };
 
 export type OverlayAction =
@@ -91,10 +113,10 @@ export type OverlayAction =
 	| { kind: "deafen"; deafened: boolean }
 	| { kind: "leave" }
 	| { kind: "join"; channelId: string }
-	/** Transmitir o jogo ou o aplicativo do overlay (o processo `pid`). */
-	| { kind: "share"; pid: number; game: boolean }
+	/** Transmitir o jogo ou o aplicativo do overlay (o processo `pid`), com a escolha do cartão. */
+	| { kind: "share"; pid: number; game: boolean; choice?: OverlayShareChoice }
 	| { kind: "quality"; quality: string }
-	| { kind: "audio"; audio: "off" | "application" | "system" }
+	| { kind: "audio"; audio: OverlayAudio }
 	| { kind: "pause"; paused: boolean }
 	| { kind: "stop" };
 
@@ -114,6 +136,18 @@ export function parseOverlayState(value: unknown): OverlayState | null {
 
 const AUDIO = ["off", "application", "system"];
 
+function parseChoice(value: unknown): OverlayShareChoice | null {
+	if (!isRecord(value)) return null;
+	if (typeof value.quality !== "string" || value.quality === "") return null;
+	if (!AUDIO.includes(value.audio as string)) return null;
+	if (typeof value.cursor !== "boolean") return null;
+	return {
+		quality: value.quality,
+		audio: value.audio as OverlayAudio,
+		cursor: value.cursor,
+	};
+}
+
 export function parseOverlayAction(value: unknown): OverlayAction | null {
 	if (!isRecord(value) || typeof value.kind !== "string") return null;
 	switch (value.kind) {
@@ -132,12 +166,21 @@ export function parseOverlayAction(value: unknown): OverlayAction | null {
 			return typeof value.channelId === "string" && value.channelId !== ""
 				? { kind: "join", channelId: value.channelId }
 				: null;
-		case "share":
-			return typeof value.pid === "number" &&
-				Number.isInteger(value.pid) &&
-				value.pid > 0
-				? { kind: "share", pid: value.pid, game: value.game === true }
-				: null;
+		case "share": {
+			if (
+				typeof value.pid !== "number" ||
+				!Number.isInteger(value.pid) ||
+				value.pid <= 0
+			)
+				return null;
+			const choice = parseChoice(value.choice);
+			return {
+				kind: "share",
+				pid: value.pid,
+				game: value.game === true,
+				...(choice ? { choice } : {}),
+			};
+		}
 		case "quality":
 			return typeof value.quality === "string"
 				? { kind: "quality", quality: value.quality }
@@ -146,7 +189,7 @@ export function parseOverlayAction(value: unknown): OverlayAction | null {
 			return AUDIO.includes(value.audio as string)
 				? {
 						kind: "audio",
-						audio: value.audio as "off" | "application" | "system",
+						audio: value.audio as OverlayAudio,
 					}
 				: null;
 		case "pause":
@@ -159,15 +202,16 @@ export function parseOverlayAction(value: unknown): OverlayAction | null {
 }
 
 /**
- * Quem aparece no cartão passivo: todos, ou só quem fala (você sempre fica, para o seu mudo
- * aparecer). A ordem é a da sala, para o cartão não pular a cada fala.
+ * Quem aparece no cartão passivo: todos, ou só quem fala (quadro "Overlay — só quem fala": com
+ * todo mundo quieto, nada aparece; o aviso de mudo é à parte). A ordem é a da sala, para o cartão
+ * não pular a cada fala.
  */
 export function visibleMembers(
 	members: readonly OverlayMember[],
 	onlySpeaking: boolean,
 ): OverlayMember[] {
 	if (!onlySpeaking) return [...members];
-	return members.filter((member) => member.speaking || member.isLocal);
+	return members.filter((member) => member.speaking);
 }
 
 /** Quanto tempo no ar, como o selo mostra: "4:07" ou "1:02:33". */

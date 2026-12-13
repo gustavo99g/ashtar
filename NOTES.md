@@ -97,8 +97,10 @@ O código está no PR #51 (13/12). Cada item fica aberto até passar no Windows,
 - [ ] Configurações › Overlay e a lista de jogos e aplicativos (decisão 21).
 - [ ] Desempenho: menos de 3% de fps e menos de 150 MB (decisão 20, M24).
 - [x] ADR 0039.
-- O que o código decidiu além do plano: o canto do cartão tem três opções (em cima à esquerda, em cima à direita,
-  embaixo à esquerda; embaixo à direita é das notificações); a chave "Também em aplicativos em tela cheia" (ligada por
+- O que o código decidiu além do plano: os quatro cantos do quadro (embaixo à direita, as notificações sobem por cima
+  do cartão); "só quem fala" vira pílulas e some com todo mundo quieto; o Transmitir do overlay leva a qualidade, o
+  áudio e o cursor marcados no painel (sem o Trocar do quadro: trocar a fonte é pelo app); o painel da transmissão
+  não tem a prévia da imagem nem a taxa real (mostra o título e o preset); a chave "Também em aplicativos em tela cheia" (ligada por
   padrão) deixa o overlay só nos jogos; no passivo o cartão de notificação não é clicável (o mouse passa), só aberto;
   o cartão da transmissão fixado mostra o selo no passivo.
 

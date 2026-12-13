@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 /// Quantos jogos e aplicativos a lista guarda (os mais recentes).
 const APPS_MAX: usize = 100;
 
-/// O canto do cartão de voz.
+/// O canto do cartão de voz. Embaixo à direita, as notificações sobem por cima dele.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Corner {
@@ -19,6 +19,7 @@ pub enum Corner {
     TopLeft,
     TopRight,
     BottomLeft,
+    BottomRight,
 }
 
 /// Um cartão fixado (o alfinete do modo aberto): onde ele fica, em fração do monitor (0 a 1),

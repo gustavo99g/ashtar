@@ -30,6 +30,7 @@ import {
 import { allChannels, useOptionalChannelLayout } from "@/features/channels";
 import {
 	type ScreenShareController,
+	type ShareChoice,
 	shareProcessWindow,
 	useNow,
 	windowOfProcess,
@@ -103,6 +104,7 @@ async function gameWindowPid(
 export async function shareGame(
 	controller: ScreenShareController,
 	game: GameView,
+	choice?: ShareChoice,
 ): Promise<void> {
 	if (useWaitingGameWindow.getState().waiting) return;
 	const started = Date.now();
@@ -113,7 +115,7 @@ export async function shareGame(
 			if (!current || current.name !== game.name) return;
 			const pid = await gameWindowPid(controller, current);
 			if (pid !== null) {
-				const found = await shareProcessWindow(controller, pid);
+				const found = await shareProcessWindow(controller, pid, choice);
 				if (!found) failed(`A janela de ${game.name} não está na lista de janelas.`);
 				return;
 			}

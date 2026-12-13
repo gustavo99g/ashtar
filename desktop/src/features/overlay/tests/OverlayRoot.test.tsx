@@ -16,9 +16,9 @@ type Listener = (value: unknown) => void;
 const listeners = vi.hoisted(() => new Map<string, (value: unknown) => void>());
 
 vi.mock("@/lib/tauri/commands", async () => {
-	const real = await vi.importActual<typeof import("@/lib/tauri/commands/overlay")>(
-		"@/lib/tauri/commands/overlay",
-	);
+	const real = await vi.importActual<
+		typeof import("@/lib/tauri/commands/overlay")
+	>("@/lib/tauri/commands/overlay");
 	const on = (name: string) =>
 		vi.fn((callback: Listener) => {
 			listeners.set(name, callback);
@@ -53,6 +53,17 @@ const GAME: OverlayView = {
 const IN_ROOM: OverlayState = {
 	...EMPTY_STATE,
 	shortcut: "Alt+`",
+	muteShortcut: "Ctrl+Shift+M",
+	qualities: [
+		{ id: "light", label: "Leve", spec: "720p · 60", description: "Leve." },
+		{
+			id: "motion",
+			label: "Movimento",
+			spec: "1080p · 60",
+			description: "Para jogos e vídeos: prioriza a fluidez.",
+		},
+	],
+	next: { quality: "motion", audio: "application", cursor: true },
 	voice: {
 		kind: "room",
 		title: "Jogatina",
@@ -62,6 +73,7 @@ const IN_ROOM: OverlayState = {
 		deafened: false,
 		serverMuted: false,
 		mutedWarning: false,
+		pushToTalk: null,
 		members: [
 			{
 				id: "ana",
@@ -112,14 +124,19 @@ describe("o overlay", () => {
 		emit("state", IN_ROOM);
 		expect(screen.getByText("Jogatina")).toBeInTheDocument();
 		expect(screen.getByText("Ana")).toBeInTheDocument();
-		expect(screen.getByText(/aperte Alt\+` para abrir/)).toBeInTheDocument();
+		expect(screen.getByText("Ashtar ativo · aperte")).toBeInTheDocument();
+		expect(screen.getAllByText("Alt + `")[0]).toBeInTheDocument();
 		expect(overlayContent).toHaveBeenLastCalledWith(true);
 	});
 
-	it("só quem fala esconde quem está calado, menos você", () => {
+	it("só quem fala: só as pílulas de quem fala", () => {
 		render(<OverlayRoot />);
 		emit("view", GAME);
-		emit("settings", { ...DEFAULT_OVERLAY_PREFS, onlySpeaking: true, apps: [] });
+		emit("settings", {
+			...DEFAULT_OVERLAY_PREFS,
+			onlySpeaking: true,
+			apps: [],
+		});
 		emit("state", {
 			...IN_ROOM,
 			voice: {
@@ -131,7 +148,36 @@ describe("o overlay", () => {
 			},
 		});
 		expect(screen.queryByText("Ana")).not.toBeInTheDocument();
-		expect(screen.getByText("Eu")).toBeInTheDocument();
+		expect(screen.queryByText("Eu")).not.toBeInTheDocument();
+		expect(screen.queryByRole("list", { name: "Falando agora" })).toBeNull();
+	});
+
+	it("no pressionar para falar, a sua tecla no cartão", () => {
+		render(<OverlayRoot />);
+		emit("view", GAME);
+		emit("state", {
+			...IN_ROOM,
+			voice: { ...IN_ROOM.voice!, pushToTalk: "V" },
+		});
+		expect(screen.getByText("V")).toBeInTheDocument();
+	});
+
+	it("o selo da transmissão e o aviso de mudo embaixo do cartão", () => {
+		render(<OverlayRoot />);
+		emit("view", GAME);
+		emit("state", {
+			...IN_ROOM,
+			voice: { ...IN_ROOM.voice!, mutedWarning: true },
+			share: {
+				...IN_ROOM.share,
+				status: "active",
+				startedAt: Date.now(),
+				viewers: 3,
+			},
+		});
+		expect(screen.getByText("TRANSMITINDO")).toBeInTheDocument();
+		expect(screen.getByText("· 3 assistindo")).toBeInTheDocument();
+		expect(screen.getByRole("alert")).toHaveTextContent("Você está mudo");
 	});
 
 	it("o atalho de mudo vira o aviso no alto", () => {
@@ -139,7 +185,8 @@ describe("o overlay", () => {
 		emit("view", GAME);
 		emit("state", IN_ROOM);
 		emit("state", { ...IN_ROOM, voice: { ...IN_ROOM.voice!, muted: true } });
-		expect(screen.getByRole("status")).toHaveTextContent("Microfone desativado");
+		expect(screen.getByRole("status")).toHaveTextContent("Microfone desligado");
+		expect(screen.getByRole("status")).toHaveTextContent("Ctrl + Shift + M");
 	});
 
 	it("as notificações seguem o só menções e escondem o texto", () => {
@@ -174,13 +221,29 @@ describe("o overlay", () => {
 		render(<OverlayRoot />);
 		emit("view", { ...GAME, open: true });
 		emit("state", IN_ROOM);
-		await user.click(screen.getByRole("button", { name: "Desativar microfone" }));
-		await user.click(screen.getByRole("button", { name: "Sair" }));
-		await user.click(screen.getByRole("button", { name: /Transmitir Counter-Strike 2/ }));
-		expect(vi.mocked(sendOverlayAction).mock.calls.map(([action]) => action)).toEqual([
+		await user.click(
+			screen.getByRole("button", { name: "Desativar microfone" }),
+		);
+		await user.click(screen.getByRole("button", { name: "Sair da sala" }));
+		expect(
+			screen.getByText("por cima de Counter-Strike 2"),
+		).toBeInTheDocument();
+		await user.click(screen.getByRole("radio", { name: "Sem áudio" }));
+		await user.click(screen.getByRole("switch", { name: "Mostrar o cursor" }));
+		await user.click(
+			screen.getByRole("button", { name: /Transmitir Counter-Strike 2/ }),
+		);
+		expect(
+			vi.mocked(sendOverlayAction).mock.calls.map(([action]) => action),
+		).toEqual([
 			{ kind: "mute", muted: true },
 			{ kind: "leave" },
-			{ kind: "share", pid: 42, game: true },
+			{
+				kind: "share",
+				pid: 42,
+				game: true,
+				choice: { quality: "motion", audio: "off", cursor: false },
+			},
 		]);
 		await user.click(screen.getByRole("button", { name: "Voltar ao jogo" }));
 		expect(overlayClose).toHaveBeenCalled();
@@ -193,13 +256,20 @@ describe("o overlay", () => {
 		emit("state", {
 			...EMPTY_STATE,
 			rooms: [
-				{ id: "jogatina", name: "Jogatina", people: [{ id: "a", nick: "ana", name: "Ana" }] },
+				{
+					id: "jogatina",
+					name: "Jogatina",
+					people: [{ id: "a", nick: "ana", name: "Ana" }],
+				},
 				{ id: "papo", name: "Papo", people: [] },
 			],
 		});
-		expect(screen.getByText("Vazia")).toBeInTheDocument();
+		expect(screen.getByText("vazia")).toBeInTheDocument();
 		await user.click(screen.getAllByRole("button", { name: "Entrar" })[0]);
-		expect(sendOverlayAction).toHaveBeenCalledWith({ kind: "join", channelId: "jogatina" });
+		expect(sendOverlayAction).toHaveBeenCalledWith({
+			kind: "join",
+			channelId: "jogatina",
+		});
 	});
 
 	it("transmitindo: o selo com quantos assistem e os controles", async () => {
@@ -226,9 +296,8 @@ describe("o overlay", () => {
 		expect(screen.getAllByText("3 assistindo").length).toBeGreaterThan(0);
 		await user.click(screen.getByRole("radio", { name: "Leve" }));
 		await user.click(screen.getByRole("button", { name: "Parar" }));
-		expect(vi.mocked(sendOverlayAction).mock.calls.map(([action]) => action)).toEqual([
-			{ kind: "quality", quality: "720p60" },
-			{ kind: "stop" },
-		]);
+		expect(
+			vi.mocked(sendOverlayAction).mock.calls.map(([action]) => action),
+		).toEqual([{ kind: "quality", quality: "720p60" }, { kind: "stop" }]);
 	});
 });

@@ -33,14 +33,14 @@ describe("o resumo do overlay", () => {
 		).toBeNull();
 	});
 
-	it("só quem fala, mas você sempre fica", () => {
+	it("só quem fala: com todo mundo quieto, ninguém", () => {
 		const members = [
 			member("ana", { speaking: true }),
 			member("bia"),
 			member("eu", { isLocal: true }),
 		];
 		expect(visibleMembers(members, false)).toHaveLength(3);
-		expect(visibleMembers(members, true).map((m) => m.id)).toEqual(["ana", "eu"]);
+		expect(visibleMembers(members, true).map((m) => m.id)).toEqual(["ana"]);
 	});
 
 	it("o tempo no ar", () => {
@@ -75,6 +75,17 @@ describe("os pedidos do overlay", () => {
 			pid: 42,
 			game: true,
 		});
+		const choice = { quality: "motion", audio: "system", cursor: false };
+		expect(
+			parseOverlayAction({ kind: "share", pid: 42, game: false, choice }),
+		).toEqual({ kind: "share", pid: 42, game: false, choice });
+		expect(
+			parseOverlayAction({
+				kind: "share",
+				pid: 42,
+				choice: { ...choice, audio: "alto" },
+			}),
+		).toEqual({ kind: "share", pid: 42, game: false });
 		expect(parseOverlayAction({ kind: "audio", audio: "system" })).toEqual({
 			kind: "audio",
 			audio: "system",

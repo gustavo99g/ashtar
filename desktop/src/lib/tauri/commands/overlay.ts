@@ -35,7 +35,11 @@ export const NO_OVERLAY: OverlayView = {
 	first: false,
 };
 
-export type OverlayCorner = "topLeft" | "topRight" | "bottomLeft";
+export type OverlayCorner =
+	| "topLeft"
+	| "topRight"
+	| "bottomLeft"
+	| "bottomRight";
 
 /** Um cartão fixado, em fração do monitor. */
 export interface OverlayCardPlace {

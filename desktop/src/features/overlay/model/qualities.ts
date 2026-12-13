@@ -10,4 +10,5 @@ export const OVERLAY_QUALITIES: OverlayQuality[] = QUALITY_ORDER.map((id) => ({
 	id,
 	label: QUALITY_PRESETS[id].label,
 	spec: QUALITY_PRESETS[id].spec,
+	description: QUALITY_PRESETS[id].description,
 }));
