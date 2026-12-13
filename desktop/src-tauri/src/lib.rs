@@ -20,6 +20,7 @@ mod log_bundle;
 pub mod logging;
 mod media;
 mod notifications;
+mod overlay;
 mod permissions;
 mod power;
 mod shortcuts;
@@ -101,6 +102,8 @@ pub fn run(log_file: logging::LateFile) {
             tray::create(app);
             // A janela dos avisos nasce escondida e já carregada (`notifications.rs`).
             notifications::create(app);
+            // O overlay (ADR 0039) nasce escondido; a tarefa dele decide quando aparece.
+            app.manage(overlay::create(app));
             // A janela nasce invisível (`tauri.conf.json`) e só aparece aqui, a não ser que o app
             // tenha subido com o Windows: aí fica na bandeja, sem piscar na tela. O
             // `single-instance` traz a janela se a pessoa abrir o app de novo.
@@ -135,12 +138,21 @@ pub fn run(log_file: logging::LateFile) {
             commands::app::hardware_acceleration,
             commands::app::set_hardware_acceleration,
             commands::app::restart_app,
+            commands::app::set_stage_fullscreen,
             commands::notifications::notification_show,
             commands::notifications::notification_layout,
             commands::notifications::notification_open,
             commands::notifications::notification_ring,
             commands::notifications::notification_answer,
             commands::notifications::set_app_badge,
+            commands::overlay::overlay_view,
+            commands::overlay::overlay_toggle,
+            commands::overlay::overlay_close,
+            commands::overlay::overlay_content,
+            commands::overlay::overlay_settings,
+            commands::overlay::overlay_set_settings,
+            commands::overlay::overlay_set_app_enabled,
+            commands::overlay::overlay_forget_app,
             commands::files::file_download,
             commands::identity::login,
             commands::identity::redeem,

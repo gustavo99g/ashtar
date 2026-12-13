@@ -1,19 +1,35 @@
 # O que há de novo no Ashtar
 
+## 1.0.0
+
+- O Ashtar chegou à 1.0, e eu não sei bem como agradecer do tamanho que vocês merecem. Lá em agosto ele era só uma ideia meio maluca: fazer um lugar nosso, para jogar e transmitir juntos sem a imagem travar. Foram quatro meses, muitas madrugadas, muita coisa quebrando na pior hora e muita vontade de desistir que passou quando eu via vocês entrando na sala de novo. Hoje ele tem nome, se atualiza sozinho, tem ligações, salas, várias transmissões ao mesmo tempo, soundboard e agora o overlay, mas o que eu mais gosto nele não está em nenhuma dessas linhas: são as noites que a gente passou aqui dentro, rindo, jogando, reclamando e assistindo junto. Obrigado por cada teste, cada print de erro, cada "caiu de novo", por terem tido paciência com cada versão quebrada e por terem confiado em uma coisa feita em casa. Cada linha desse código tem um pouco de vocês. Esta versão é de vocês. Nos vemos na sala. ❤️
+- Overlay: num jogo em tela cheia sem bordas, ou num vídeo em tela cheia, a sala de voz aparece por cima, com quem está e quem fala, o selo TRANSMITINDO com quantos assistem e o aviso "Você está mudo" quando você fala com o microfone desativado. O mouse e o teclado continuam no jogo.
+- Aperte Alt + X no jogo para abrir o overlay: mute, desligue o áudio, saia da sala, entre em outra ou transmita o jogo sem sair dele. Na transmissão, troque a qualidade e o áudio, pause ou pare. Esc volta ao jogo.
+- No overlay aberto, o alfinete fixa o cartão por cima do jogo, e arrastar pelo título muda o lugar.
+- No jogo, as mensagens privadas e as menções aparecem no overlay, embaixo à direita, só com quem mandou e onde. Dá para mostrar o texto em Configurações › Overlay.
+- O overlay fica fora da sua transmissão e dos prints: quem assiste vê só o jogo.
+- Configurações › Overlay: ligue ou desligue, troque o atalho e o canto do cartão, mostre só quem fala, mude a opacidade e desligue o overlay num jogo específico. Em tela cheia exclusiva o overlay não aparece; use sem bordas no jogo.
+
+## 0.9.2
+
+- A tela cheia da transmissão não mostra mais a faixa cinza da barra de tarefas embaixo a partir da segunda vez no mesmo monitor.
+
+## 0.9.1
+
+- O emoji de um som agora é escolhido no seletor de emoji e pode ser um dos emojis do grupo.
+- A tela cheia da transmissão não fica mais com a barra de tarefas do Windows por cima na segunda vez que abre.
+
 ## 0.9.0
 
 - Soundboard: na sala de voz e nas ligações, o botão Sons abre a grade com os sons do grupo. Clique num som para todo mundo ouvir, e quem está tocando ganha uma onda dourada na foto. Até 5 sons a cada 30 segundos, com 3 segundos entre um e outro.
 - Os 4 lugares do soundboard: arraste um som para um lugar, ou use o botão direito e "Pôr no lugar". Ctrl + Alt + 1 a 4 tocam os lugares de qualquer janela, e dá para trocar os atalhos em Configurações › Atalhos.
-- Configurações › Servidor › Sons: "Carregar som", ou arraste um arquivo MP3, OGG ou WAV em qualquer lugar da tela. O editor mostra a onda para cortar até 5 segundos, ajustar o volume e escolher o nome e o emoji. Cada pessoa tem até 3 sons esperando aprovação, e o grupo, até 50 sons.
-- Quem tem a nova permissão "Aprovar sons" vê as abas Aprovação, com o número de sons esperando, e Todos os sons, para renomear e excluir. Quem enviou recebe um aviso quando o som é aprovado ou recusado, com o motivo. Os sons de quem aprova entram direto.
+- Configurações › Servidor › Sons: "Carregar som", ou arraste um arquivo MP3, OGG ou WAV em qualquer lugar da tela. O editor mostra a onda para cortar até 5 segundos, ajustar o volume, dar o nome e escolher o emoji, que pode ser um dos emojis do grupo. Cada pessoa tem até 3 sons esperando aprovação, e o grupo, até 50 sons.
+- Os sons enviados passam por aprovação antes de aparecer para todo mundo. Você recebe um aviso quando o seu é aprovado ou recusado, com o motivo.
 - Em Notificações › Soundboard, desligue os sons dos outros ou mude o volume só para você.
-- Moderar voz ganhou "Bloquear sons": quem foi bloqueado não toca sons em nenhuma sala do grupo até ser liberado. Nas ligações privadas nada muda.
 - Convite: quando um código não serve, a tela diz o motivo (código errado, vencido, já usado ou cancelado) e o que fazer.
 - Um link de convite mandado no chat vira um cartão, com quem convidou, até quando vale e o Copiar link. Se ele já não vale, o cartão fica apagado e diz por quê.
-- Painel de controle › Convites: "Copiar link para baixar" o app, para mandar junto com o convite.
 - A conversa privada ficou mais larga.
 - A transmissão que você assiste não some mais ao abrir as Configurações: ela fica numa miniatura por cima.
-- As fotos, os emojis e os sons do grupo entram no backup diário, junto com o banco. Painel de controle › Servidor mostra quando foi a última cópia.
 - As mensagens de erro dizem o que fazer, em vez de "Erro interno" ou um texto técnico em inglês.
 
 ## 0.8.11

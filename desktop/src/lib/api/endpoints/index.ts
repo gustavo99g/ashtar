@@ -98,8 +98,16 @@ export {
 	deleteSound,
 	listMySounds,
 	listPendingSounds,
+	listSoundHistory,
 	listSounds,
 	playSound,
 	rejectSound,
 	updateSound,
 } from "./sounds";
+export {
+	createStreamPairCode,
+	listStreamDevices,
+	renameStreamDevice,
+	stopStreamDevice,
+	unlinkStreamDevice,
+} from "./streamDevices";

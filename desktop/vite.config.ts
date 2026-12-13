@@ -44,15 +44,17 @@ export default defineConfig(async () => ({
 	// `src-tauri/target/doc` (milhares de .html gerados pelo `cargo doc`)
 	// e estoura o limite de arquivos abertos do SO (EMFILE).
 	optimizeDeps: {
-		entries: ["index.html", "notifications.html"],
+		entries: ["index.html", "notifications.html", "overlay.html"],
 	},
 
-	// Duas páginas: a janela principal e a janela dos avisos (`notifications.rs`).
+	// Três páginas: a janela principal, a janela dos avisos (`notifications.rs`) e o overlay
+	// (`overlay/mod.rs`).
 	build: {
 		rollupOptions: {
 			input: {
 				main: path.resolve(__dirname, "index.html"),
 				notifications: path.resolve(__dirname, "notifications.html"),
+				overlay: path.resolve(__dirname, "overlay.html"),
 			},
 		},
 	},

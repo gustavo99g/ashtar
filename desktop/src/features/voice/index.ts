@@ -25,15 +25,20 @@ export { ConnectionMark } from "./members/components/ConnectionMark";
 export { MuteMark } from "./members/components/MuteMark";
 export { ConnectionSection } from "./members/components/ConnectionSection";
 export { UserVolume } from "./members/components/UserVolume";
-export { useLiveMembers } from "./members/hooks/useLiveMembers";
+export {
+	useLiveDevices,
+	useLiveMembers,
+} from "./members/hooks/useLiveMembers";
 export {
 	type ChannelMember,
+	type DeviceOf,
 	memberFromApi,
+	membersFromApi,
 	peopleNowLabel,
 	type ShareSummary,
 	sharingFirst,
 } from "./members/model/members";
-export { useVoiceParticipants } from "./members/queries";
+export { useVoiceParticipants, voiceKeys } from "./members/queries";
 export {
 	type RoomPlace,
 	useRoomOccupancy,
@@ -60,3 +65,5 @@ export { SoundboardBridge } from "./soundboard/components/SoundboardBridge";
 export { SoundWave } from "./soundboard/components/SoundWave";
 export { requestPlay, slotSound } from "./soundboard/model/play";
 export { useInputChoice } from "./input/stores/inputStore";
+export { useMutedWarningVisible } from "./input/stores/mutedWarningStore";
+export { shareGame } from "./dock/components/GameCard";

@@ -11,6 +11,7 @@ export type ShortcutId =
 	| "answer"
 	| "decline"
 	| "screenshot"
+	| "overlay"
 	| "sound1"
 	| "sound2"
 	| "sound3"
@@ -42,6 +43,7 @@ export const SHORTCUT_IDS: readonly ShortcutId[] = [
 	"answer",
 	"decline",
 	"screenshot",
+	"overlay",
 	"sound1",
 	"sound2",
 	"sound3",
@@ -55,6 +57,7 @@ export const SHORTCUT_NAMES: Record<ShortcutId, string> = {
 	answer: "Atender ligação",
 	decline: "Recusar ou desligar",
 	screenshot: "Tirar print da transmissão",
+	overlay: "Abrir o overlay",
 	sound1: "Tocar o som do lugar 1",
 	sound2: "Tocar o som do lugar 2",
 	sound3: "Tocar o som do lugar 3",
@@ -91,6 +94,22 @@ function ctrlAlt(digit: number): Shortcut {
 	};
 }
 
+/**
+ * `Alt+X`, o atalho do overlay (ADR 0039, decisão 14). O canvas usava `Alt+\``, mas no ABNT2 a
+ * crase é tecla morta; e `Alt+Z` já é o overlay da AMD e da NVIDIA (Kid, 13/12).
+ */
+const OVERLAY_SHORTCUT: Shortcut = {
+	combo: {
+		ctrl: false,
+		shift: false,
+		alt: true,
+		win: false,
+		key: "X".charCodeAt(0),
+		mouse: null,
+	},
+	label: "Alt+X",
+};
+
 export const DEFAULT_SHORTCUTS: Shortcuts = {
 	mute: ctrlShift("M"),
 	deafen: ctrlShift("D"),
@@ -98,6 +117,7 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
 	answer: ctrlShift("A"),
 	decline: ctrlShift("E"),
 	screenshot: ctrlShift("P"),
+	overlay: OVERLAY_SHORTCUT,
 	sound1: ctrlAlt(1),
 	sound2: ctrlAlt(2),
 	sound3: ctrlAlt(3),

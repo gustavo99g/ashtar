@@ -19,6 +19,13 @@ Documentada em [`docs/commit-convention.md`](docs/commit-convention.md). Resumo:
 mensagem`, com `feat`/`chore`/`docs`/`fix` etc., escopo `desktop`/`api`/sem escopo. Seguir esse
 formato em toda mensagem proposta ao usuário, mesmo antes da confirmação.
 
+## CHANGELOG
+
+O `CHANGELOG.md` vira as notas de "O que há de novo" que todo mundo lê no app. Entra só o que o
+público normal vê ou sente. Fica de fora o que só o dono (ou quem tem uma permissão que só ele tem)
+vê: Painel de controle, Registro, aprovação de sons, backup, o servidor. Isso vai no `NOTES.md`, no
+plano ou na PR.
+
 ## Convencao de documentacao no codigo Rust
 
 Documentada em [docs/rust-code-documentation.md](docs/rust-code-documentation.md): `//!` de modulo

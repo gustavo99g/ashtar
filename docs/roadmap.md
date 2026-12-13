@@ -825,7 +825,7 @@ da chamada e a tela "Este computador saiu do grupo" já saíram antes (v0.2.2 a 
 
 * mutar, ensurdecer, pressionar para falar, atender e recusar ou desligar a ligação, funcionando com um jogo em
   foco, pelo teclado e pelos botões do mouse;
-* configuráveis na aba Atalhos (o do overlay fica de fora, com o overlay).
+* configuráveis na aba Atalhos (o do overlay entrou com ele, na v1.0).
 
 ## Confiabilidade
 
@@ -1068,10 +1068,34 @@ S03 — Servidor fora do ar avisa no celular
 
 # v1.0 — Primeira versão estável
 
+Plano: [`PLAN.md`](../PLAN.md) da raiz (depois, em `docs/plans/v1.0-primeira-versao-estavel.md`); a decisão nova, na
+ADR 0039. A v0.9 saiu na `0.9.0` e foi até a `0.9.2`; a restauração testada, a noite de teste e o estável dela
+continuam aqui.
+
 ## Objetivo
 
-O grupo usa o aplicativo como ferramenta principal por algumas semanas seguidas sem precisar voltar a
-outra.
+O grupo usa o aplicativo como ferramenta principal por duas semanas seguidas, com o overlay, sem precisar voltar a
+outra. A 1.0 tem um recurso novo só, o overlay; o resto é prova.
+
+## Overlay
+
+```text
+✓ por cima de jogos e aplicativos em tela cheia, sem injeção (fora da tela cheia exclusiva)
+✓ fora da transmissão e dos prints
+✓ o cartão da sala, quem fala, o selo TRANSMITINDO, o aviso de mudo e as notificações
+✓ aberto pelo atalho: mudo, surdo, sair, entrar numa sala e transmitir o jogo
+✓ Configurações › Overlay, com a chave de cada jogo
+```
+
+## Critério
+
+* o roteiro (`docs/testes-rc.md`, com os casos do overlay) todo ✅, ou ⚠️ aceito pelo Kid, numa versão só;
+* a restauração completa do servidor feita (S02);
+* duas semanas seguidas de uso, com o overlay, sem falha bloqueadora aberta. Bloqueadora: perder mensagem ou dado,
+  alguém não conseguir entrar, a voz ou a transmissão cair e não voltar sozinha, o app travar ou fechar, e o overlay
+  derrubar o fps de um jogo, tirar o jogo da tela cheia ou ser acusado por um anti-cheat.
+
+O overlay sai como a `1.0.0`; as correções do teste e do período de uso, como `1.0.x`.
 
 ## Identidade
 

@@ -157,4 +157,17 @@ describe("Configurações › Atalhos", () => {
 		await user.click(screen.getByRole("button", { name: "Restaurar padrões" }));
 		expect(useShortcuts.getState()).toMatchObject(DEFAULT_SHORTCUTS);
 	});
+
+	it("o atalho do overlay é Alt+X (ADR 0039)", () => {
+		expect(DEFAULT_SHORTCUTS.overlay).toEqual({
+			combo: { ctrl: false, shift: false, alt: true, win: false, key: 0x58, mouse: null },
+			label: "Alt+X",
+		});
+		// Quem nunca mexeu no atalho novo ganha o padrão; quem tirou, fica sem.
+		expect(readShortcuts({ mute: null }).overlay).toEqual(DEFAULT_SHORTCUTS.overlay);
+		expect(readShortcuts({ overlay: null }).overlay).toBeNull();
+		expect(usedBy(DEFAULT_SHORTCUTS, DEFAULT_SHORTCUTS.overlay!.combo, "mute")).toBe(
+			"overlay",
+		);
+	});
 });

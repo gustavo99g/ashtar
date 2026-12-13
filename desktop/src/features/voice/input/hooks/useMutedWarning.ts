@@ -4,6 +4,7 @@ import { cloneMicrophone, isPushToTalkHeld } from "../chain";
 import { GateState, levelDb } from "../model/gate";
 import { MutedWarningState, WARNING_MS } from "../model/mutedWarning";
 import { useInputChoice } from "../stores/inputStore";
+import { useMutedWarningVisible } from "../stores/mutedWarningStore";
 
 const BLOCK_MS = 100;
 
@@ -78,6 +79,12 @@ export function useMutedWarning(): boolean {
 			setVisible(false);
 		};
 	}, [active, room]);
+
+	// O overlay lê o mesmo aviso (ADR 0039).
+	useEffect(() => {
+		useMutedWarningVisible.setState({ visible });
+	}, [visible]);
+	useEffect(() => () => useMutedWarningVisible.setState({ visible: false }), []);
 
 	return visible;
 }

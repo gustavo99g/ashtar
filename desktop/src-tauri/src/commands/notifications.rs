@@ -4,18 +4,27 @@
 //! O cartão e o alvo passam como JSON sem tipo: quem monta e quem lê é o frontend (as duas janelas
 //! carregam o mesmo código, `features/notifications`), e o Rust só entrega.
 
-use tauri::{AppHandle, Emitter};
+use std::sync::Arc;
+
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::error::AppError;
 use crate::notifications::{
     self, LABEL, NOTIFICATION_ANSWER, NOTIFICATION_CARD, NOTIFICATION_OPEN, NOTIFICATION_RING,
 };
+use crate::overlay::Overlay;
 use crate::window::bring_to_front;
 
-/// Leva um cartão à janela dos avisos. Devolve `false`, sem mostrar, quando o Windows pede
-/// silêncio (tela cheia, apresentação, tela bloqueada).
+/// Leva um cartão à janela dos avisos. Com o overlay ativo (um jogo ou aplicativo em tela cheia na
+/// frente, ADR 0039), o cartão vai para ele. Devolve `false`, sem mostrar, quando o Windows pede
+/// silêncio (tela cheia, apresentação, tela bloqueada) e o overlay não está ativo.
 #[tauri::command]
 pub async fn notification_show(app: AppHandle, card: serde_json::Value) -> Result<bool, AppError> {
+    if let Some(overlay) = app.try_state::<Arc<Overlay>>() {
+        if overlay.notify(&card) {
+            return Ok(true);
+        }
+    }
     if notifications::is_quiet() {
         tracing::info!("aviso segurado: o Windows pediu silêncio");
         return Ok(false);

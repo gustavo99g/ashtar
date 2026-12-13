@@ -90,6 +90,74 @@ pub async fn set_hardware_acceleration(app: AppHandle, enabled: bool) -> Result<
     Ok(())
 }
 
+/// Se a janela estava maximizada quando entrou na tela cheia: ao sair, ela volta maximizada.
+static WAS_MAXIMIZED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Põe a janela em tela cheia (ou tira), para a tela cheia da transmissão.
+///
+/// A janela maximizada sai do maximizado antes (v0.9.2): o Windows prende uma janela maximizada à
+/// área de trabalho, sem a barra de tarefas, e a tela cheia a partir dela deixava a faixa cinza da
+/// barra embaixo (com a janela menor que a tela, funcionava). Ao sair, ela volta a ser maximizada.
+/// Além disso, avisa a barra de tarefas (`MarkFullscreenWindow`) para ela ficar atrás.
+///
+/// Síncrono de propósito: assim roda na thread principal, onde o COM da janela já está pronto.
+#[tauri::command]
+pub fn set_stage_fullscreen(app: AppHandle, on: bool) -> Result<(), AppError> {
+    use std::sync::atomic::Ordering;
+
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| AppError::Internal("sem a janela principal".into()))?;
+    let failed = |error: tauri::Error| AppError::Internal(format!("tela cheia: {error}"));
+    if on {
+        let maximized = window.is_maximized().unwrap_or(false);
+        WAS_MAXIMIZED.store(maximized, Ordering::Relaxed);
+        if maximized {
+            window.unmaximize().map_err(failed)?;
+        }
+        window.set_fullscreen(true).map_err(failed)?;
+    } else {
+        window.set_fullscreen(false).map_err(failed)?;
+        if WAS_MAXIMIZED.swap(false, Ordering::Relaxed) {
+            window.maximize().map_err(failed)?;
+        }
+    }
+    #[cfg(windows)]
+    match window.hwnd() {
+        Ok(hwnd) => {
+            if let Err(error) = mark_fullscreen(hwnd.0, on) {
+                tracing::warn!(%error, on, "a barra de tarefas não aceitou o aviso de tela cheia");
+            }
+        }
+        Err(error) => tracing::warn!(%error, "sem o HWND da janela"),
+    }
+    tracing::info!(
+        on,
+        maximized = WAS_MAXIMIZED.load(Ordering::Relaxed),
+        "tela cheia da transmissão"
+    );
+    Ok(())
+}
+
+/// Diz à barra de tarefas que a janela `hwnd` está (ou não) em tela cheia, para ela ficar atrás.
+#[cfg(windows)]
+fn mark_fullscreen(hwnd: *mut std::ffi::c_void, on: bool) -> windows::core::Result<()> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::UI::Shell::{ITaskbarList2, TaskbarList};
+
+    // SAFETY: chamadas COM na thread principal; o `CoInitializeEx` só garante o COM (se já estiver
+    // pronto, ele devolve S_FALSE ou RPC_E_CHANGED_MODE, que servem). `hwnd` é a janela viva do app.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let list: ITaskbarList2 = CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER)?;
+        list.HrInit()?;
+        list.MarkFullscreenWindow(HWND(hwnd), on)
+    }
+}
+
 /// Fecha e abre o app de novo (para a aceleração de hardware valer).
 #[tauri::command]
 pub fn restart_app(app: AppHandle) {

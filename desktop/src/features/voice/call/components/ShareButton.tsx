@@ -13,8 +13,9 @@ import {
 import { BarButton, DockButton } from "./buttons";
 
 /*
- * O botão Tela, na barra da sala (`bar`) e no painel "Voz conectada" (`dock`). Transmitindo, ele
- * vira Transmitindo (dourado, com a bolinha piscando) ou Pausada (sem piscar), e o clique abre os
+ * O botão Tela, na barra da sala (`bar`) e no painel "Voz conectada" (`dock`). Transmitindo, na
+ * barra ele vira Transmitindo (dourado, com a bolinha piscando) ou Pausada (sem piscar); no painel
+ * continua "Tela" e fica dourado (o ícone de pausa quando pausada). O clique abre os
  * ajustes rápidos da transmissão. Outras pessoas transmitindo não travam o botão (ADR 0024); com a
  * sala no limite, a API recusa e o aviso diz por quê (`ShareNotices`).
  */
@@ -67,7 +68,7 @@ export function ShareButton({
 							}
 						>
 							{active && paused ? <PauseIcon /> : <ScreenShareIcon />}
-							{active ? (paused ? "Pausada" : "Transmitindo") : "Tela"}
+							Tela
 						</DockButton>
 					)
 				}

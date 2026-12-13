@@ -1,13 +1,15 @@
-# Roteiro de testes do RC (v0.9)
+# Roteiro de testes do RC (v0.9 e v1.0)
 
-O roteiro manual da `0.9.0` (decisão 16 do [`PLAN.md`](../PLAN.md)). Cada caso tem o passo a passo, o que tem de
+O roteiro manual da `0.9.0` (decisão 16 do plano da v0.9, em
+[`plans/v0.9-release-candidate.md`](plans/v0.9-release-candidate.md)), que a v1.0 continua com os casos do Odin e do
+overlay (M19 a M24 e A24, [`PLAN.md`](../PLAN.md) da raiz). Cada caso tem o passo a passo, o que tem de
 acontecer e uma linha para quem testou, em qual versão e com qual resultado. Os casos vêm do roadmap, renumerados, e
 ganham os que vieram depois, inclusive os itens das notas antigas que o uso do grupo não exercita (a triagem marcou
 cada um com "roteiro do RC" e o número do caso).
 
 **Como usar.** Teste na versão beta, com pelo menos dois computadores (três nos casos marcados). Anote em
 **Testado** quem, a versão e ✅ (passou), ⚠️ (passou com ressalva, anotada) ou ❌ (falhou, com o que aconteceu). Uma
-falha vira correção na própria `0.9.x`; um pedido novo vai para o `BACKLOG.md` (decisão 17).
+falha vira correção na própria `0.9.x` (na v1.0, `1.0.x`); um pedido novo vai para o `BACKLOG.md` (decisão 17).
 
 **Combinados.** "A" e "B" são dois membros em computadores diferentes; "Dono" é o Kid. "Sala" é uma sala de voz do
 grupo; "ligação" é a ligação privada.
@@ -205,6 +207,74 @@ nada, mas ainda vê a onda. Na ligação funciona igual.
 **Tem de acontecer:** um som a cada 3 s e no máximo 5 em 30 s, com o aviso "Calma"; bloqueado, o botão Sons de A fica
 apagado com "Um moderador bloqueou seus sons", em todas as salas, até liberar; na ligação o bloqueio não vale. O
 Registro guarda "bloqueou os sons de" e "liberou os sons de".
+
+**Testado:**
+
+### M19 — Transmitir do Odin 3 (não bloqueia a 1.0)
+
+1. O Kid transmite do Odin 3 numa sala; B assiste.
+2. Desliga o Wi-Fi do Odin por 20 s e liga de novo.
+3. Repete numa ligação.
+
+**Tem de acontecer:** a entrada do Odin aparece na sala com o nome do aparelho; a imagem volta sozinha depois da queda
+(anotar em qual degrau, PR #50); na ligação funciona igual. Falhar aqui não segura a 1.0 (decisão 26).
+
+**Testado:**
+
+### M20 — Overlay num jogo sem bordas
+
+1. A entra numa sala com B e abre um jogo em tela cheia sem bordas.
+2. B fala; A fala com o microfone mutado; A aperta o atalho de mudo duas vezes.
+3. A troca o canto do cartão em Configurações › Overlay e liga "Só quem fala".
+
+**Tem de acontecer:** ao entrar no jogo, "Ashtar ativo · aperte Alt+X para abrir" por 5 s; o cartão da sala com
+quem está, o anel em quem fala, o mudo e o surdo de cada um; "Você está mudo" quando A fala mutado; o aviso do atalho
+no alto, que some em 2 s; o mouse e o teclado continuam no jogo o tempo todo.
+
+**Testado:**
+
+### M21 — Overlay aberto pelo atalho
+
+1. Com o jogo na frente, A aperta Alt+X.
+2. Muta, desmuta, sai da sala, entra em outra pela lista e clica em Transmitir.
+3. Troca a qualidade e o áudio, pausa e para. Fixa o cartão da sala e arrasta pelo título.
+4. Aperta Esc.
+
+**Tem de acontecer:** o jogo escurece e o overlay pega o mouse e o teclado; cada botão faz o mesmo que no painel de
+voz; a transmissão começa na janela do jogo, sem o seletor; o cartão fixado fica no lugar no modo passivo; o Esc (ou o
+atalho de novo) fecha e o jogo volta a ter o foco. Num jogo com anti-cheat, nada é acusado.
+
+**Testado:**
+
+### M22 — Overlay num aplicativo em tela cheia e no segundo monitor
+
+1. A, numa sala, põe um vídeo do navegador em tela cheia (F11 ou o botão do player).
+2. Abre um jogo no segundo monitor.
+3. Desliga "Também em aplicativos em tela cheia".
+
+**Tem de acontecer:** o overlay aparece por cima do vídeo e some quando ele sai da tela cheia; no segundo monitor,
+aparece no monitor do jogo; com a chave desligada, só nos jogos.
+
+**Testado:**
+
+### M23 — Tela cheia exclusiva e jogo desligado na lista
+
+1. A abre um jogo em tela cheia exclusiva (a opção "Tela cheia" do jogo, não "Sem bordas").
+2. Em Configurações › Overlay, desliga o overlay num jogo da lista e abre o jogo.
+
+**Tem de acontecer:** na tela cheia exclusiva o overlay não aparece e o jogo não pisca nem minimiza; o jogo aparece na
+lista com "Tela cheia exclusiva: o overlay não aparece"; no jogo desligado, nada aparece.
+
+**Testado:**
+
+### M24 — Fps com e sem o overlay, e fora da captura
+
+1. A mede o fps médio de um jogo por 2 min com o overlay desligado e 2 min com ele ligado, numa sala com o cartão.
+2. Transmite o jogo; tira um print com Win+Shift+S.
+3. Olha a memória do processo do overlay no Gerenciador de Tarefas.
+
+**Tem de acontecer:** a diferença de fps fica abaixo de 3%; quem assiste e o print não mostram o overlay; o overlay usa
+menos de 150 MB.
 
 **Testado:**
 
@@ -419,6 +489,18 @@ mundo; o reenvio substitui o recusado; o 51º é recusado com "O grupo já tem 5
 
 **Tem de acontecer:** o som que está num lugar ganha o número dourado; um som ocupa um lugar só; o excluído deixa o
 lugar com "Som removido" e o atalho dele não toca nada.
+
+**Testado:**
+
+### A24 — Notificações no overlay
+
+1. A joga com o overlay; B manda uma mensagem privada, menciona A num canal e começa a transmitir.
+2. A liga "Mostrar o texto"; desliga "Só menções e conversas privadas".
+3. B liga para A.
+
+**Tem de acontecer:** a mensagem e a menção aparecem embaixo à direita no overlay, com quem mandou e onde, sem o texto
+até ligar a opção; "começou a transmitir" só aparece com o "Só menções" desligado; com o overlay aberto, clicar no
+cartão abre a conversa; a ligação continua no aviso de sempre, por cima do jogo.
 
 **Testado:**
 

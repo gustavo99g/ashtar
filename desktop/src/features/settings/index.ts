@@ -30,6 +30,7 @@ export {
 } from "./stores/shortcutStore";
 export { ShortcutKeys } from "./components/ShortcutKeys";
 export {
+	OverlayShortcut,
 	PushToTalkShortcut,
 	ShortcutsSettings,
 } from "./components/ShortcutsSettings";
