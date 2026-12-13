@@ -45,10 +45,10 @@ enum class Quality(
     val bitrateBps: Int,
 ) {
     /** Movimento: a imagem inteira da tela, para quando a internet aguenta. */
-    MOTION("1080p60", "1080p · 60 fps", 1920, 1080, 60, 8_000_000),
+    MOTION("1080p60", "1080p · 60 fps", 1920, 1080, 60, 12_000_000),
 
-    /** Leve: o padrão. Metade dos dados, e o portátil esquenta e gasta menos bateria. */
-    LIGHT("720p60", "720p · 60 fps", 1280, 720, 60, 4_000_000),
+    /** Leve: o padrão. Menos pixels para codificar: o portátil esquenta e gasta menos bateria. O teto de banda é alto porque fundos animados e desfocados (menus de frontends) não comprimem. */
+    LIGHT("720p60", "720p · 60 fps", 1280, 720, 60, 8_000_000),
     ;
 
     /**

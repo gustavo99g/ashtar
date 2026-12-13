@@ -27,8 +27,8 @@ da tela do computador se ela também estiver no ar. Se você sair da sala, a tra
 
 - O pareamento troca o código por uma sessão só do aparelho, que só pede o token da tela
   (`/api/stream-devices/self/*`).
-- O vídeo sai pelo MediaProjection, em H.264 pelo encoder de hardware, a 720p60 (4 Mbps,
-  o padrão) ou 1080p60 (8 Mbps), numa camada só, como o publicador do computador.
+- O vídeo sai pelo MediaProjection, em H.264 pelo encoder de hardware, a 720p60 (8 Mbps,
+  o padrão) ou 1080p60 (12 Mbps), numa camada só, como o publicador do computador.
 - O áudio do jogo sai pela captura de áudio dos apps do Android (10 ou mais novo); o microfone é
   zerado antes (`GameAudio.kt`). Jogos que bloqueiam a captura saem sem som.
 - O nome da trilha segue o formato do app (`screen-share:{"t","q","s"}`), então quem assiste vê
