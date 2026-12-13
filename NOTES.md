@@ -1,95 +1,137 @@
-# NOTES — pendências da v0.9 (Release Candidate)
+# NOTES — pendências da v1.0 (Primeira versão estável)
 
-Lista de verificação da fase descrita no [`PLAN.md`](PLAN.md). Cada item deve ser resolvido ou conscientemente
-adiado (marcar como tal) antes de fechar a entrega em que ele está.
+Lista de verificação da fase descrita no [`PLAN.md`](PLAN.md), com os pedidos, as perguntas e as decisões do Kid. As
+notas da v0.9 estão em [`docs/plans/v0.9-notes.md`](docs/plans/v0.9-notes.md).
 
-Base: a `main` com a `0.8.11` (merge do PR #44, `b8fc1a0`). A correção da barra de tarefas na tela cheia
-(`858da4a`, só na `feature/0.8`) entra quando passar pela `dev` como `0.8.12`.
+Base: a `dev` com a `0.9.2` e o PR #50 (`2b4c87d`). A `main` está na `0.9.0` (PR #47).
 
-## Do uso real (24/11)
+## Pedidos do Kid (13/12)
 
-- O grupo usa a 0.8.11 sem reclamar do que já funciona.
-- [x] *(feito na v0.9 (Etapa 2))* **Mensagem do convite recusado.** Um amigo viu "Convite inválido, expirado ou já usado" com o convite ainda
-      ativo no Painel: o código chegou errado. A API junta quatro casos num erro só (`ApiError::InvalidInvite`).
-      Separar: "Este convite venceu", "Este convite já foi usado", "Este convite foi revogado" e "Código não
-      encontrado" (o `find_valid` em `identity/invites.rs` vira uma busca pelo código e uma conferência depois).
-- [x] *(feito na v0.9 (Etapa 3))* **Prévia do link do convite** (o Kid aprovou na 0.9, 24/11). A prévia da API recusa a própria VPS
-      (`own_addresses` em `previews/mod.rs`), então o link do convite nunca ganha cartão. O app reconhece o link e
-      monta o cartão ele mesmo pela rota de leitura do convite (`preview`): quem convidou, ou de quem é a conta na
-      recuperação, e quando vence. A proteção da VPS não muda.
-- [x] *(roteiro do RC, A06)* **Formatar o PC entra direto** (teste A06). Um amigo formatou e o Kid mandou um convite de recuperação, que
-      funcionou; mas o Kid tinha desvinculado o computador antes, o que libera a chave, então o caso não prova nada
-      sobre a chave. Pelo desenho, formatar não muda a chave e basta instalar o app. Conferir no teste do RC, sem
-      desvincular antes.
-- [x] *(feito na v0.9 (Etapa 4))* **Link para baixar o app**, para mandar a quem formatou ou trocou de PC sem gerar convite (24/11). O
-      `/download` já existe; o Painel › Convites ganha "Copiar link para baixar o app" (decisão 9 do plano).
+- [ ] **Overlay na 1.0**, para jogos e aplicativos em tela cheia. Janela por cima, sem injeção (escolhido no cartão,
+      13/12): na tela cheia exclusiva de verdade ele não aparece. Desenho: linha "Overlay" do canvas. Plano: decisões
+      9 a 22, Etapas 3 a 7.
+- [ ] **Tudo o que está pendente nas outras conversas e PRs.** Levantado em 13/12 (abaixo e em "O que já existe" do
+      plano). Nenhuma PR está aberta: as 14 que as conversas abriram estão mergeadas (a #13 foi fechada e substituída
+      pela #18).
 
-- [x] *(feito na v0.9 (Etapa 4))* **A janela da conversa privada um pouco mais larga** (pedido do Kid, 24/11). Hoje é `w-[380px]` em
-      `dms/components/DmWindow.tsx` (quadro "Lateral — conversa embaixo"). Proposta: 440 px, com a altura de até
-      540 igual. Conferir que três abertas (a expandida e duas abas de 210) ainda cabem ao lado da lateral numa
-      janela de 1280 px.
+## Pendências das outras conversas (Etapa 1)
 
-## Triagem das notas antigas (Etapa 1)
+- [ ] **A `0.9.2` no estável** (com o Odin e as duas correções da tela cheia): PR da `dev` para a `main` (decisão 1).
+      Antes, a tela cheia com o Ashtar maximizado, três vezes seguidas, no beta.
+- [ ] **O degrau do PR #50** (conversa do Odin, 30/11): quando a tela do Odin ficou preta no beta, a recuperação
+      parou em qual degrau (publicar de novo, reconectar do zero ou o toque para transmitir de novo)?
+- [x] **O `backup.sh` da branch `claude/project-thread-2p1ggr`** (18/11, nunca mergeado): entrou só o endpoint
+      inteiro do R2 (aceita o ID ou `https://<ID>.r2.cloudflarestorage.com`); o `rclone sync` não entrou, porque
+      apagaria a pasta `files/` do R2 (decisão 3).
+- [ ] **Na VPS:** qual `backup.sh` roda hoje (`head -20 /root/ashtar/backup.sh`) e se o `files/` está no R2. Se for o
+      da `2p1ggr`, trocar pelo da `dev` depois do merge. E o R2 deve guardar só as 14 cópias do banco (um `sync` para
+      uma pasta `db/`), ou pode acumular como hoje?
+- [x] **O `ERROR failed to negotiate the publisher`** no fim de toda transmissão (conversa da 0.8, 25/11, oferta sem
+      resposta): some do log por 5 s depois de a `:screen` sair (`logging/quiet.rs`, decisão 4). Fora disso continua
+      `ERROR`. Conferir no log da noite de teste que ele não aparece mais no fim.
+- [x] **O PC de casa** (conversa da VPS, 18/11): resolvido. Kid (13/12): tudo roda na VPS. Se a tarefa de backup das
+      22:30 ainda existir no Agendador do Windows, só desativar; não bloqueia nada.
+- [ ] **O teste de restauração** pedido na mesma conversa: vira a Etapa 2 (S02).
+- Fora da 1.0, só registrado: as ideias do documento "Ashtar: ideias de novas funcionalidades" (reações flutuantes,
+  apontador, bot de música, YouTube junto, zoom na transmissão…) não são pendências, são ideias sem decisão.
 
-Os 255 itens em aberto (250 das notas da v0.2.2 à v0.8 e os 5 deste arquivo) ganharam destino, marcado no próprio item:
-110 provados no uso até a 0.8.11, 26 feitos, 43 obsoletos (a VPS, o app antigo, os experimentos já decididos), 12
-aceitos como regra ou limitação, 55 no roteiro do RC (`docs/testes-rc.md`, com o número do caso) e 9 no
-`BACKLOG.md` (2 já estavam lá; os outros na seção "Da triagem das notas antigas"). A triagem não achou defeito para corrigir antes da 1.0.
+## Perguntas ao Kid
 
-- [ ] **Perguntas ao Kid** (os itens marcados "pergunta ao Kid"; sem resposta, ficam no roteiro):
-      1. Alguém já transmitiu um jogo em tela cheia exclusiva (não a janela sem borda)? (M12)
+- [x] **Duas semanas de uso com o overlay** (decisão 24): aceito pelo Kid em 13/12.
+- [ ] **O Odin 3 fora do critério da 1.0** (decisão 26), com o caso M19 que não bloqueia. Concorda?
+- [ ] **Assistir fixado no overlay** (o quadro "Overlay — assistindo por cima do jogo") fica para depois da 1.0
+      (decisão 16), porque precisa de uma segunda conexão na LiveKit. Concorda, ou ele é parte do que você quer?
+- [ ] **O atalho `Alt + \``** (o do canvas): no teclado ABNT2 a crase fica em outra tecla e pode exigir Shift.
+      Manter, ou usar `Shift + Tab`/`Ctrl + \`` como padrão? Dá para trocar nas configurações de qualquer jeito.
+- [ ] **As chaves** (decisão 7): a `TAURI_SIGNING_PRIVATE_KEY`, a senha dela e o keystore do Android existem fora do
+      GitHub? Se só estão nos segredos do repositório, não dá para ler de volta; uma chave nova do updater obriga
+      todo mundo a reinstalar uma vez.
+- [ ] **Datas** para a tabela da decisão 8: o vencimento do domínio, a cobrança da VPS e se o R2 está no plano
+      gratuito.
+- [ ] **A noite de teste:** qual dia e quem vem (pelo menos três PCs; o amigo da RX 7600 para o M15). Quais jogos o
+      grupo joga, e algum tem anti-cheat de kernel (Valorant, Faceit)? É neles que o overlay é testado.
+- [ ] **As seis perguntas da triagem da 0.9**, ainda sem resposta:
+      1. Alguém já transmitiu um jogo em tela cheia exclusiva (não a janela sem borda)? (M12; agora também M23)
       2. Alguém tem monitor HDR, ou transmite de notebook com duas placas? (M03)
       3. Quais placas o grupo tem, e todas já transmitiram (NVIDIA, Intel, AMD)? (M15)
       4. A ligação tocando com um jogo em tela cheia já roubou o foco do jogo? (A17)
-      5. Algum anti-cheat (Vanguard, EAC, BattlEye) já reclamou do Ashtar? (M10)
+      5. Algum anti-cheat (Vanguard, EAC, BattlEye) já reclamou do Ashtar? (M10; agora também M21)
       6. Alguém usa fone Bluetooth na chamada, e ele já ficou trocando de dispositivo? (M02)
+- [ ] **As branches para apagar** depois de a 1.0 fechar (decisão 27). A lista sai na Etapa 13; nada é apagado antes de
+      você confirmar.
 
-## Revisão antes da 1.0 (Etapa 10)
+## Do uso real (13/12)
 
-- [x] **Avisos de segurança.** `pnpm audit` limpo: o `shadcn` foi para as dependências de desenvolvimento, o `vite`
-      subiu para a 7.3.8 e quatro `overrides` no `pnpm-workspace.yaml` (todos de ferramentas, nada vai para o app).
-      `cargo audit` na `api/` sem vulnerabilidade: `sqlx` 0.9.1 com o `libsqlite3-sys` 0.40, e `rustls`, `url`,
-      `tokio`, `ctutils`, `rustix` e `webpki-root-certs` nas versões corrigidas. No `desktop/src-tauri/` também
-      sem vulnerabilidade: o `tauri-plugin-updater` 2.14 trouxe o `zip` 9 no lugar do 4 (seis avisos), mais
-      `cookie`, `quinn`, `rustls`, `url`, `tokio`. Ficam só avisos de "sem manutenção" (`chrono`; e, vindos do
-      Tauri e do GTK do Linux, `proc-macro-error`, `zbus_names`, `zvariant` e o `glib` 0.18), que não têm versão
-      nova para pegar.
-- [ ] **O `src-tauri` não compila aqui** (falta o GTK no Linux da sessão): as atualizações dele são só do
-      `Cargo.lock`, dentro do semver. Conferir o build do Windows no CI da PR e o auto-update na noite de teste
-      (o `tauri-plugin-updater` mudou de versão).
-- [x] **Limites.** Sem números do uso real aqui (os 429 ficam no log da API, no seu computador), os valores
-      continuam: convite 20 tentativas em 10 min, mensagens 5 em 5 s, sons 5 em 30 s com 3 s entre um e outro.
-      Se alguém bater num deles na noite de teste (Etapa 12), anotar aqui.
-- [x] **`admin` enxuto.** Ficaram `dono`, `recuperacao`, `membros`, `backup`, `arquivos-backup` e o `semear`
-      (só no desenvolvimento: recusa se a `PUBLIC_URL` não for local). O resto é no Painel de controle.
-- [x] **Textos de erro.** "Erro interno no servidor" virou "Algo deu errado no servidor. Tente de novo em
-      instantes; se continuar, avise o dono do grupo". Os erros dos comandos do app (captura, transmissão) e os da
-      voz (LiveKit, microfone) vinham em inglês ou técnicos: agora cada tipo tem um texto do que fazer, e o
-      detalhe vai para o log. A passada pelas telas com a API fora do ar e a rede lenta fica no roteiro do RC.
+- Kid: o grupo está usando bastante em dezembro. Na noite do The Game Awards, umas 8 pessoas assistiram a mesma
+  transmissão e "foi de boa". Conta como prova para M05 e M08 (várias pessoas assistindo) e para o servidor aguentar
+  o pico; anotar no roteiro como ⚠️ "visto no uso, 0.9.x", com o caso refeito só se a noite de teste achar algo.
 
-## Decisões do Kid (24/11)
+## Medição da VPS (decisão 34)
 
-- **Backup:** o banco (como hoje, todo dia), os emojis do grupo e as fotos de perfil. Os emojis e as fotos vão
-  junto da rotina do banco, mas só o que é novo: os arquivos nunca mudam depois de gravados (o id é o nome), então
-  a cópia manda só os ids que ainda não estão fora da VPS, e na maioria dos dias não manda nada. Anexos, prévias e
-  o resto dos arquivos ficam fora. Na
-  restauração testada do RC, os emojis voltam com o banco; um anexo sem arquivo aparece como indisponível, sem
-  quebrar a mensagem.
-- **Soundboard** (pedido do Kid, 24/11): entra na 0.9, antes da `0.9.0`. Quadro "Soundboard — tocar sons" no canvas.
-  Os sons são do grupo (permissão "Gerenciar sons", Painel › Sons; até 5 s, 1 MB, MP3/OGG/WAV, até 50). O botão
-  Sons fica no painel de voz (embaixo à esquerda) e na barra da chamada, na sala e na ligação; abre a grade para
-  cima. Cada app toca o arquivo guardado (a API só avisa a sala), um som a cada 3 s por pessoa. Enquanto toca, quem
-  tocou ganha o ícone dourado de onda na lista e no bloco, sem o nome nem o emoji do som. Para quem ouve: só a chave
-  geral e o volume do soundboard em Configurações › Notificações, nada de silenciar uma pessoa (decisão do Kid,
-  24/11). Os sons entram no backup junto das fotos e dos emojis.
-- **Soundboard — 4 lugares com atalho** (Kid, 24/11; quadro "Soundboard — atalhos"): a primeira linha da grade tem
-  4 lugares fixos, cada um com um atalho global (padrão Ctrl + Alt + 1 a 4, trocáveis em Configurações › Atalhos ›
-  Soundboard). Arrastar um som para um lugar põe ele lá (ocupado troca; lugar para lugar troca os dois; para fora
-  esvazia), e o botão direito no som tem "Pôr no lugar 1–4". O atalho é do lugar, não do som. Na lista, o som que
-  está num lugar ganha o número dourado no canto. A grade tem 4 colunas, como a linha dos lugares. Os lugares e os
-  atalhos ficam no PC de cada um.
-- **Transmissão nas configurações** (Kid, 24/11, no uso): a pausa da transmissão assistida ao abrir as configurações
-  incomoda. Decisão 27 do plano: a miniatura continua por cima das configurações, e a tela continua sendo baixada.
-- **Bloquear sons** (Kid, 24/11): fica na moderação de voz, vale em todas as salas até liberar, não nas ligações
-  privadas. Decisão 24 do plano.
-- **Congelamento:** entram ajustes pequenos de interface (a prévia do convite, a largura da conversa privada).
+- [x] `deploy/server/medir.sh` e as métricas do LiveKit no `livekit.yaml.template` (PR desta conversa, 13/12).
+- [ ] Na VPS, uma vez, sem ninguém numa sala: copiar o `deploy/server/`, `./setup.sh`, `docker compose up -d livekit`
+      e conferir o `curl -s 127.0.0.1:6789/metrics` (README do servidor, "Medir uma noite cheia").
+- [ ] Rodar numa noite cheia e anotar aqui: pico de `assinaturas_video`, `rede_saida_mbps` e `cpu_vps_pct` na mesma
+      hora.
+
+## Herdado da 0.9
+
+- [ ] **Etapa 9 da 0.9** (restauração testada e produção revisada) → Etapa 2 daqui.
+- [ ] **Etapa 12 da 0.9** (noite de teste) → Etapa 8 daqui. O `docs/testes-rc.md` não tem nenhum caso anotado.
+- [ ] **Etapa 13 da 0.9** (correções e o estável) → Etapa 9 daqui.
+- [ ] **O `tauri-plugin-updater` 2.14** (Etapa 10 da 0.9): conferir o auto-update de verdade na promoção da `0.9.2`
+      (A12).
+
+## Overlay (Etapas 3 a 7)
+
+O código está no PR #51 (13/12). Cada item fica aberto até passar no Windows, no caso do roteiro entre parênteses.
+
+- [ ] A janela, fora da captura, passiva, no monitor do jogo (decisões 9, 10 e 13). (M20, M24)
+- [ ] Quando aparece: jogo reconhecido ou janela que cobre o monitor; tela cheia exclusiva não (decisões 11 e 12).
+      (M22, M23)
+- [ ] O cartão da sala, o selo da transmissão, o aviso de mudo, o aviso do atalho, a dica de entrada (decisão 17).
+      (M20)
+- [ ] As notificações no overlay (decisão 18). (A24)
+- [ ] Aberto pelo atalho: a sala, as salas para entrar, a transmissão, fixar e arrastar (decisões 14 e 19). Conferir
+      que o Windows dá o foco ao overlay aberto com o jogo na frente, e que o Esc devolve o foco ao jogo. (M21)
+- [ ] Configurações › Overlay e a lista de jogos e aplicativos (decisão 21).
+- [ ] Desempenho: menos de 3% de fps e menos de 150 MB (decisão 20, M24).
+- [x] ADR 0039.
+- O que o código decidiu além do plano: o canto do cartão tem três opções (em cima à esquerda, em cima à direita,
+  embaixo à esquerda; embaixo à direita é das notificações); a chave "Também em aplicativos em tela cheia" (ligada por
+  padrão) deixa o overlay só nos jogos; no passivo o cartão de notificação não é clicável (o mouse passa), só aberto;
+  o cartão da transmissão fixado mostra o selo no passivo.
+
+## Revisão para a 1.0 (Etapas 2 e 11)
+
+- [ ] S01, S02 e S03 com ✅ no roteiro.
+- [ ] `api.env` e `.env` da VPS conferidos contra o `.env.example`; `MIN_CLIENT_VERSION` vazio (decisão 32).
+- [ ] A cópia das chaves conferida e a lista "O que guardar fora da VPS" no README do servidor (decisão 7).
+- [ ] A tabela "O que pode parar o Ashtar" com as datas (decisão 8). O consumo da VPS num mês.
+- [ ] Os 18 ADRs "proposta" (0017, 0022 a 0038) passados a "aceita" (decisão 28).
+- [ ] `README.md` refeito; `ARCHITECTURE.md` com o `android/` e as três janelas (decisão 29).
+- [ ] `docs/roadmap.md` depois da 1.0 (decisão 30). `AGENT.md` conferido pelo Kid.
+
+## Noite de teste (Etapa 8)
+
+Anotar aqui cada falha, com o caso, a versão e o que aconteceu. Medição da noite:
+
+| Quem | Papel | Memória no início | Memória com 3 h | CPU média | Fps do jogo sem / com overlay |
+|---|---|---|---|---|---|
+| | transmite | | | | |
+| | assiste | | | | |
+
+## Período de uso (Etapa 10)
+
+Começa em: ___ (versão `0.9.___`). Uma linha por noite: data, quem, o que fizeram, o que deu errado, jogos com o
+overlay.
+
+- 
+
+## Decisões do Kid
+
+- 13/12: o overlay sai como a `1.0.0`; as correções do teste e do período de uso são `1.0.x`.
+- 13/12: o período de uso são duas semanas com o overlay.
+- 13/12: o overlay entra na 1.0, para jogos e aplicativos em tela cheia.
+- 13/12: o overlay é uma janela por cima, sem injeção no jogo.
+- 13/12: o plano pega tudo o que está pendente nas outras conversas e PRs.
