@@ -19,7 +19,12 @@ import {
 	useInputChoice,
 	useVoice,
 } from "@/features/voice";
-import { onShortcut, setShortcuts, shortcutInput } from "@/lib/tauri/commands";
+import {
+	onShortcut,
+	overlayToggle,
+	setShortcuts,
+	shortcutInput,
+} from "@/lib/tauri/commands";
 import { keyInput, mouseInput } from "./windowInput";
 
 /**
@@ -33,6 +38,8 @@ import { keyInput, mouseInput } from "./windowInput";
  * - Atender e Recusar ou desligar: só fazem algo com uma ligação tocando, chamando ou no ar.
  * - Tirar print da transmissão: a em foco, a assistida ou a própria (`takeScreenshot`).
  * - Os lugares do soundboard (v0.9): tocam o som do lugar, com a pessoa numa sala ou ligação.
+ * - Abrir o overlay (ADR 0039): abre ou fecha, com um jogo ou aplicativo em tela cheia na frente;
+ *   fora disso, o Rust não faz nada.
  *
  * Com o Ashtar em foco, o gancho do Windows não recebe as teclas: a janela manda para o Rust cada
  * tecla e botão que vê, e o Rust trata como as do gancho (também na gravação de um atalho).
@@ -131,6 +138,9 @@ export function handleShortcut(
 			void takeScreenshot(voice.room, voice.screenShare).then((taken) => {
 				if (taken) playRoomSound("screenshot", { gap: false });
 			});
+			return;
+		case "overlay":
+			void overlayToggle().catch(() => {});
 			return;
 		case "sound1":
 		case "sound2":

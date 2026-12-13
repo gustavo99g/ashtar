@@ -38,7 +38,7 @@ export {
 	type ShareSummary,
 	sharingFirst,
 } from "./members/model/members";
-export { useVoiceParticipants } from "./members/queries";
+export { useVoiceParticipants, voiceKeys } from "./members/queries";
 export {
 	type RoomPlace,
 	useRoomOccupancy,
@@ -65,3 +65,5 @@ export { SoundboardBridge } from "./soundboard/components/SoundboardBridge";
 export { SoundWave } from "./soundboard/components/SoundWave";
 export { requestPlay, slotSound } from "./soundboard/model/play";
 export { useInputChoice } from "./input/stores/inputStore";
+export { useMutedWarningVisible } from "./input/stores/mutedWarningStore";
+export { shareGame } from "./dock/components/GameCard";

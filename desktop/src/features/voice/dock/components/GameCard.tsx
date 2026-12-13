@@ -100,7 +100,7 @@ async function gameWindowPid(
  * Transmite a janela do jogo; sem janela ainda, espera ela aparecer por até [`WINDOW_WAIT_MS`],
  * com o botão dizendo que está esperando. Um erro vira o aviso do canto.
  */
-async function shareGame(
+export async function shareGame(
 	controller: ScreenShareController,
 	game: GameView,
 ): Promise<void> {

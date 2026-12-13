@@ -15,6 +15,7 @@ pub mod black_watch;
 pub mod files;
 pub mod identity;
 pub mod notifications;
+pub mod overlay;
 pub mod presence;
 pub mod screen_share;
 pub mod screenshot;

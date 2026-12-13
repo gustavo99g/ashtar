@@ -1,0 +1,7 @@
+{
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "overlay",
+	"description": "O overlay (overlay/): ouvir o estado da janela principal, mandar os pedidos e chamar os comandos do app",
+	"windows": ["overlay"],
+	"permissions": ["core:default"]
+}

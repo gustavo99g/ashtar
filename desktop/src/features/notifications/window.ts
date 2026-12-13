@@ -4,3 +4,5 @@
  * entradas do build dividiam esses módulos em chunks diferentes, com ciclo entre eles.
  */
 export { NotificationStack } from "./components/NotificationStack";
+export { type Card, parseCard, pushCard } from "./model/cards";
+export { playSound } from "./model/sound";

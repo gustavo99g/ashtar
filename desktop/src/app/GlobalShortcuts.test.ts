@@ -7,6 +7,7 @@ import {
 	useInputChoice,
 	type VoiceContextValue,
 } from "@/features/voice";
+import { overlayToggle } from "@/lib/tauri/commands";
 import { handleShortcut } from "./GlobalShortcuts";
 
 vi.mock("@/features/calls", () => ({
@@ -15,6 +16,10 @@ vi.mock("@/features/calls", () => ({
 	runCallAction: (action: () => Promise<void>) => void action(),
 }));
 vi.mock("@/features/notifications", () => ({ playPttSound: vi.fn() }));
+vi.mock("@/lib/tauri/commands", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/tauri/commands")>()),
+	overlayToggle: vi.fn(async () => {}),
+}));
 vi.mock("@/features/voice", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/features/voice")>()),
 	setPushToTalkHeld: vi.fn(),
@@ -89,5 +94,12 @@ describe("os atalhos globais", () => {
 		handleShortcut("sound2", true, voice({ room: null }), "kid");
 		handleShortcut("sound2", false, voice(), "kid");
 		expect(requestPlay).not.toHaveBeenCalled();
+	});
+
+	it("o atalho do overlay abre ou fecha, só ao apertar (ADR 0039)", () => {
+		const v = voice();
+		handleShortcut("overlay", true, v);
+		handleShortcut("overlay", false, v);
+		expect(overlayToggle).toHaveBeenCalledTimes(1);
 	});
 });

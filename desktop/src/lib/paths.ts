@@ -27,6 +27,7 @@ export const paths = {
 		devices: "/settings/devices",
 		shortcuts: "/settings/shortcuts",
 		activity: "/settings/activity",
+		overlay: "/settings/overlay",
 		notifications: "/settings/notifications",
 		app: "/settings/app",
 		invites: "/settings/invites",
