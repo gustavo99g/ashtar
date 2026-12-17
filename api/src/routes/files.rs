@@ -155,7 +155,7 @@ pub async fn upload(
 
 /// O `Content-Disposition` com o nome original (`filename*` em UTF-8, e um `filename` ASCII para
 /// quem não entende o outro).
-fn disposition(inline: bool, name: &str) -> HeaderValue {
+pub(crate) fn disposition(inline: bool, name: &str) -> HeaderValue {
     let ascii: String = name
         .chars()
         .map(|c| {

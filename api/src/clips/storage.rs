@@ -2,11 +2,16 @@
 //! serve o vídeo: ela assina os links (o envio de quem transmite e a leitura de quem assiste vão
 //! direto ao R2) e só confere o tamanho e apaga.
 //!
+//! Em desenvolvimento, sem o R2, o [`ClipStorage::Local`] guarda os clipes numa pasta do
+//! computador (`clips-dev/`, fora do git) e a própria API faz o papel do R2: os links são
+//! `/api/clips/local/<token>`, com um token aleatório que vence.
+//!
 //! Nos testes, o [`ClipStorage::Memory`] faz o papel do R2: o teste diz quais objetos "chegaram".
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rusty_s3::{Bucket, Credentials, S3Action, UrlStyle};
 use url::Url;
@@ -18,6 +23,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub enum ClipStorage {
     R2(R2),
+    /// Em desenvolvimento: uma pasta do computador, servida pela própria API.
+    Local(Local),
     /// Para os testes: os objetos e os tamanhos, em memória.
     Memory(Mutex<HashMap<String, u64>>),
 }
@@ -26,6 +33,66 @@ pub struct R2 {
     bucket: Bucket,
     credentials: Credentials,
     http: reqwest::Client,
+}
+
+pub struct Local {
+    dir: PathBuf,
+    /// `<PUBLIC_URL>/api/clips/local`, a frente dos links.
+    base: String,
+    grants: Mutex<HashMap<String, Grant>>,
+}
+
+/// O que um link local deixa fazer, e até quando.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Grant {
+    pub key: String,
+    pub upload: bool,
+    /// O nome do anexo, no link do "Baixar".
+    pub download: Option<String>,
+    expires: Instant,
+}
+
+impl Local {
+    /// Onde fica o objeto `key` (`clips/<id>.mp4`). `None` para uma chave com `..` ou absoluta.
+    pub fn path_of(&self, key: &str) -> Option<PathBuf> {
+        let relative = Path::new(key);
+        let safe = relative
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)));
+        safe.then(|| self.dir.join(relative))
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    fn grant(&self, key: &str, ttl: Duration, upload: bool, download: Option<&str>) -> String {
+        let mut bytes = [0u8; 24];
+        getrandom::fill(&mut bytes).expect("o sistema deveria fornecer bytes aleatórios");
+        let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let now = Instant::now();
+        let mut grants = self.grants.lock().unwrap();
+        grants.retain(|_, grant| grant.expires > now);
+        grants.insert(
+            token.clone(),
+            Grant {
+                key: key.to_owned(),
+                upload,
+                download: download.map(str::to_owned),
+                expires: now + ttl,
+            },
+        );
+        format!("{}/{token}", self.base)
+    }
+
+    /// O que o link `token` deixa fazer, se ele existe e não venceu.
+    pub fn find(&self, token: &str) -> Option<Grant> {
+        let grants = self.grants.lock().unwrap();
+        grants
+            .get(token)
+            .filter(|grant| grant.expires > Instant::now())
+            .cloned()
+    }
 }
 
 /// A conta do R2 como o `backup.sh` aceita: o id puro, ou o endpoint inteiro
@@ -71,6 +138,15 @@ impl ClipStorage {
         }))
     }
 
+    /// Os clipes numa pasta do computador (desenvolvimento), com os links em `public_url`.
+    pub fn local(dir: impl Into<PathBuf>, public_url: &str) -> Self {
+        Self::Local(Local {
+            dir: dir.into(),
+            base: format!("{}/api/clips/local", public_url.trim_end_matches('/')),
+            grants: Mutex::new(HashMap::new()),
+        })
+    }
+
     pub fn memory() -> Self {
         Self::Memory(Mutex::new(HashMap::new()))
     }
@@ -86,7 +162,7 @@ impl ClipStorage {
     pub fn contains_for_test(&self, key: &str) -> bool {
         match self {
             Self::Memory(objects) => objects.lock().unwrap().contains_key(key),
-            Self::R2(_) => false,
+            Self::R2(_) | Self::Local(_) => false,
         }
     }
 
@@ -98,6 +174,7 @@ impl ClipStorage {
                 .put_object(Some(&r2.credentials), key)
                 .sign(ttl)
                 .to_string(),
+            Self::Local(local) => local.grant(key, ttl, true, None),
             Self::Memory(_) => format!("memory://put/{key}"),
         }
     }
@@ -115,6 +192,7 @@ impl ClipStorage {
                 }
                 action.sign(ttl).to_string()
             }
+            Self::Local(local) => local.grant(key, ttl, false, download),
             Self::Memory(_) => format!("memory://get/{key}"),
         }
     }
@@ -143,6 +221,16 @@ impl ClipStorage {
                     status => Err(ApiError::Storage(format!("HEAD {key}: {status}"))),
                 }
             }
+            Self::Local(local) => {
+                let Some(path) = local.path_of(key) else {
+                    return Ok(None);
+                };
+                match tokio::fs::metadata(path).await {
+                    Ok(meta) => Ok(Some(meta.len())),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                    Err(e) => Err(ApiError::Storage(format!("{key}: {e}"))),
+                }
+            }
             Self::Memory(objects) => Ok(objects.lock().unwrap().get(key).copied()),
         }
     }
@@ -166,6 +254,16 @@ impl ClipStorage {
                     Ok(())
                 } else {
                     Err(ApiError::Storage(format!("DELETE {key}: {status}")))
+                }
+            }
+            Self::Local(local) => {
+                let Some(path) = local.path_of(key) else {
+                    return Ok(());
+                };
+                match tokio::fs::remove_file(path).await {
+                    Ok(()) => Ok(()),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    Err(e) => Err(ApiError::Storage(format!("{key}: {e}"))),
                 }
             }
             Self::Memory(objects) => {
@@ -206,6 +304,38 @@ mod tests {
         );
         assert_eq!(account_id(""), None);
         assert_eq!(account_id("evil.example.com"), None);
+    }
+
+    #[test]
+    fn o_link_local_vale_so_para_a_chave_e_vence() {
+        let storage = ClipStorage::local("/tmp/clips-dev", "http://127.0.0.1:3000/");
+        let ClipStorage::Local(local) = &storage else {
+            unreachable!()
+        };
+        let url = storage.upload_url("clips/a.mp4", Duration::from_secs(60));
+        let token = url
+            .strip_prefix("http://127.0.0.1:3000/api/clips/local/")
+            .unwrap();
+        let grant = local.find(token).unwrap();
+        assert_eq!(grant.key, "clips/a.mp4");
+        assert!(grant.upload);
+        let url = storage.read_url("clips/a.mp4", Duration::ZERO, Some("x.mp4"));
+        let token = url.rsplit('/').next().unwrap();
+        assert!(local.find(token).is_none(), "vencido");
+        assert!(local.find("outro").is_none());
+    }
+
+    #[test]
+    fn a_pasta_local_nao_sai_do_lugar() {
+        let ClipStorage::Local(local) = ClipStorage::local("/tmp/clips-dev", "http://x") else {
+            unreachable!()
+        };
+        assert_eq!(
+            local.path_of("clips/a.mp4"),
+            Some(PathBuf::from("/tmp/clips-dev/clips/a.mp4"))
+        );
+        assert_eq!(local.path_of("../a.mp4"), None);
+        assert_eq!(local.path_of("/etc/passwd"), None);
     }
 
     #[test]

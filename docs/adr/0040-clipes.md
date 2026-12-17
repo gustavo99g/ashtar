@@ -36,7 +36,9 @@ prazos (30 s para responder, 10 min para enviar) viram `clip.updated` com o moti
 
 **O armazenamento:** um bucket só dos clipes no R2, com o teto `CLIPS_MAX_BYTES` (9 GB). Cheio, o clipe novo é recusado
 e o dono é avisado uma vez por dia; nada é apagado sozinho. Ver e baixar usam um link assinado do R2: a VPS não gasta
-banda com os clipes.
+banda com os clipes. Em desenvolvimento, sem o R2, a API guarda os clipes numa pasta (`clips-dev/`, fora do git) e
+serve os links ela mesma, com um token aleatório que vence; o app aceita esses links `http` só se forem da API do
+build.
 
 **As permissões:** "Clipar transmissões" para todo mundo (migração e convite) e "Gerenciar clipes" (apagar os clipes
 dos outros no #clipes) só para o dono.

@@ -516,3 +516,97 @@ async fn o_envio_de_clipe_pelo_post_de_arquivos_e_recusado() {
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[tokio::test]
+async fn em_desenvolvimento_o_clipe_fica_numa_pasta() {
+    let dir = std::env::temp_dir().join(format!("ashtar-clips-dev-{}", uuid::Uuid::new_v4()));
+    let ctx = setup_with(
+        Some(ClipStorage::local(&dir, "https://ashtar.test")),
+        api::clips::DEFAULT_SPACE,
+    )
+    .await;
+    let (ana, _) = in_room(&ctx).await;
+    let (_, clip) = request(&ctx, &ana, &ctx.owner.id, 30).await;
+    let id = clip["id"].as_str().unwrap().to_owned();
+    let (status, upload) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/upload"),
+        &ctx.owner_token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let url = upload["url"].as_str().unwrap();
+    let path = url.strip_prefix("https://ashtar.test").unwrap().to_owned();
+    assert!(path.starts_with("/api/clips/local/"), "{path}");
+
+    // O PUT de quem transmite, sem o token da API.
+    let video = b"mp4 de mentira".repeat(100);
+    let (status, _, _) = send(&ctx, "PUT", &path, None, None, Body::from(video.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(dir.join(format!("clips/{id}.mp4")).exists());
+    // O link de envio não serve para ler, e um token inventado não vale.
+    let (status, _, _) = send(&ctx, "GET", &path, None, None, Body::empty()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, _) = send(
+        &ctx,
+        "GET",
+        "/api/clips/local/inventado",
+        None,
+        None,
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, done) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/ready"),
+        &ctx.owner_token,
+        Some(json!({ "width": 1280, "height": 720, "duration_ms": 30_000 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    let (_, page) = call(
+        &ctx,
+        "GET",
+        "/api/channels/clipes/messages",
+        &ctx.owner_token,
+        None,
+    )
+    .await;
+    let file = &page["messages"][0]["attachments"][0];
+    assert_eq!(file["size"], video.len());
+
+    // O link do vídeo lê da pasta, com `Range`.
+    let file_id = file["id"].as_str().unwrap();
+    let (_, link) = call(
+        &ctx,
+        "POST",
+        &format!("/api/files/{file_id}/link"),
+        &ana,
+        None,
+    )
+    .await;
+    let read = link["url"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("https://ashtar.test")
+        .unwrap()
+        .to_owned();
+    let mut request = Request::builder().method("GET").uri(&read);
+    request = request.header("range", "bytes=0-2");
+    let response = ctx
+        .router
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(response.headers()["content-type"], "video/mp4");
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(&bytes[..], b"mp4");
+    let _ = std::fs::remove_dir_all(dir);
+}

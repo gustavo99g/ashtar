@@ -49,15 +49,27 @@ async fn main() {
         }
     });
 
+    // Sem o R2: em desenvolvimento (ou com `CLIPS_DIR`), os clipes vão para uma pasta local.
+    if state.clips.is_none()
+        && let Some(dir) = api::clips::local_dir(&api::logs::data_dir_from_env())
+    {
+        state.clips = Some(std::sync::Arc::new(api::clips::ClipStorage::local(
+            dir,
+            &public_url,
+        )));
+    }
     // Os prazos dos clipes (ADR 0040): quem transmite não respondeu, ou o envio parou.
-    println!(
-        "Clipes: {}",
-        if state.clips.is_some() {
-            "ligados (R2)"
-        } else {
-            "desligados (faltam as variáveis R2_*)"
+    let where_clips = match state.clips.as_deref() {
+        Some(api::clips::ClipStorage::Local(local)) => {
+            format!(
+                "ligados, na pasta {} (desenvolvimento)",
+                local.dir().display()
+            )
         }
-    );
+        Some(_) => "ligados (R2)".to_owned(),
+        None => "desligados (faltam as variáveis R2_*)".to_owned(),
+    };
+    println!("Clipes: {where_clips}");
     let clips = state.clone();
     tokio::spawn(async move {
         let mut every = tokio::time::interval(api::clips::WATCH_EVERY);

@@ -87,7 +87,8 @@ pub enum Source {
     Logs,
 }
 
-/// Para onde um redirecionamento da API manda, se for para um endereço `https`.
+/// Para onde um redirecionamento da API manda, se for para um endereço `https` (o R2) ou para a
+/// pasta dos clipes da API local.
 fn redirect_target(response: &reqwest::Response) -> Option<String> {
     if !response.status().is_redirection() {
         return None;
@@ -97,8 +98,7 @@ fn redirect_target(response: &reqwest::Response) -> Option<String> {
         .get(reqwest::header::LOCATION)?
         .to_str()
         .ok()?;
-    location
-        .starts_with("https://")
+    (location.starts_with("https://") || super::is_local_clip_link(location))
         .then(|| location.to_owned())
 }
 

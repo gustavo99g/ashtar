@@ -432,6 +432,11 @@ pub fn app(state: AppState, policy: Arc<ClientPolicy>) -> Router {
             "/api/stream-devices/self/screen-token",
             post(routes::stream_devices::screen_token),
         )
+        // Os clipes numa pasta, em desenvolvimento: o link leva o token, e o PUT vem do Rust.
+        .route(
+            "/api/clips/local/{token}",
+            get(routes::clips::local_get).put(routes::clips::local_put),
+        )
         .route("/webhooks/livekit", post(routes::webhooks::livekit))
         .with_state(state);
 

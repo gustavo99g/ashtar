@@ -155,6 +155,16 @@ async fn place_of(db: &SqlitePool, hub: &Hub, user_id: &str) -> Result<Option<St
         .map(|call| call.channel_id))
 }
 
+/// A pasta dos clipes sem o R2: `CLIPS_DIR`, ou, num build de desenvolvimento, `clips-dev/` na
+/// pasta dos dados (fora do git). Num build de produção sem `CLIPS_DIR`, `None`: desligados.
+pub fn local_dir(data_dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    match std::env::var("CLIPS_DIR") {
+        Ok(dir) if !dir.trim().is_empty() => Some(dir.trim().into()),
+        _ if cfg!(debug_assertions) => Some(data_dir.join("clips-dev")),
+        _ => None,
+    }
+}
+
 /// O teto do espaço dos clipes: o `CLIPS_MAX_BYTES` ou [`DEFAULT_SPACE`].
 pub fn space_from_env() -> u64 {
     std::env::var("CLIPS_MAX_BYTES")

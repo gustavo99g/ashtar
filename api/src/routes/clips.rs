@@ -1,9 +1,12 @@
 //! As rotas dos clipes (ADR 0040). A regra fica em [`crate::clips`]; aqui ficam os eventos.
 
 use axum::Json;
+use axum::body::Body;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
+use tokio_util::io::ReaderStream;
 use ts_rs::TS;
 
 use super::auth::CurrentUser;
@@ -180,4 +183,111 @@ pub async fn fail(
     let clip = clips::fail(&state.db, &user, &id, &request.reason, now()).await?;
     notify(&state, &clip);
     Ok(Json(clip))
+}
+
+// ============================================================================
+// Os clipes numa pasta, em desenvolvimento (`ClipStorage::Local`)
+// ============================================================================
+
+fn local_grant(
+    state: &AppState,
+    token: &str,
+    upload: bool,
+) -> Result<(clips::storage::Grant, std::path::PathBuf), ApiError> {
+    let not_found = || ApiError::NotFound("Esse link não vale.".into());
+    let Some(ClipStorage::Local(local)) = state.clips.as_deref() else {
+        return Err(not_found());
+    };
+    let grant = local
+        .find(token)
+        .filter(|grant| grant.upload == upload)
+        .ok_or_else(not_found)?;
+    let path = local.path_of(&grant.key).ok_or_else(not_found)?;
+    Ok((grant, path))
+}
+
+/// `PUT /api/clips/local/{token}`: o MP4 de quem transmite, no lugar do R2. Até 250 MB.
+pub async fn local_put(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+    body: Body,
+) -> Result<StatusCode, ApiError> {
+    use futures_util::StreamExt;
+    use tokio::io::AsyncWriteExt;
+
+    let (_, path) = local_grant(&state, &token, true)?;
+    if let Some(parent) = path.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    let partial = path.with_extension("part");
+    let mut file = tokio::fs::File::create(&partial).await?;
+    let mut size = 0u64;
+    let mut stream = body.into_data_stream();
+    while let Some(chunk) = stream.next().await {
+        let Ok(chunk) = chunk else {
+            let _ = tokio::fs::remove_file(&partial).await;
+            return Err(ApiError::InvalidRequest("O envio parou no meio.".into()));
+        };
+        size += chunk.len() as u64;
+        if size > clips::MAX_BYTES {
+            let _ = tokio::fs::remove_file(&partial).await;
+            return Err(ApiError::FileTooLarge("250 MB"));
+        }
+        file.write_all(&chunk).await?;
+    }
+    file.flush().await?;
+    drop(file);
+    tokio::fs::rename(&partial, &path).await?;
+    Ok(StatusCode::OK)
+}
+
+/// `GET /api/clips/local/{token}`: o MP4, com `Range` (o `<video>` pula para o meio).
+pub async fn local_get(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+
+    let (grant, path) = local_grant(&state, &token, false)?;
+    let mut handle = tokio::fs::File::open(&path)
+        .await
+        .map_err(|_| ApiError::NotFound("Esse clipe não existe.".into()))?;
+    let length = handle.metadata().await?.len();
+    let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
+    let range = match super::files::requested_range(range, length) {
+        Ok(range) => range,
+        Err(_) => return Ok(StatusCode::RANGE_NOT_SATISFIABLE.into_response()),
+    };
+    let mut response = match range {
+        Some((start, end)) => {
+            handle.seek(std::io::SeekFrom::Start(start)).await?;
+            let part = handle.take(end - start + 1);
+            let mut response = Body::from_stream(ReaderStream::new(part)).into_response();
+            *response.status_mut() = StatusCode::PARTIAL_CONTENT;
+            let out = response.headers_mut();
+            out.insert(header::CONTENT_LENGTH, HeaderValue::from(end - start + 1));
+            if let Ok(value) = HeaderValue::from_str(&format!("bytes {start}-{end}/{length}")) {
+                out.insert(header::CONTENT_RANGE, value);
+            }
+            response
+        }
+        None => {
+            let mut response = Body::from_stream(ReaderStream::new(handle)).into_response();
+            response
+                .headers_mut()
+                .insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+            response
+        }
+    };
+    let out = response.headers_mut();
+    out.insert(header::CONTENT_TYPE, HeaderValue::from_static("video/mp4"));
+    out.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    if let Some(name) = &grant.download {
+        out.insert(
+            header::CONTENT_DISPOSITION,
+            super::files::disposition(false, name),
+        );
+    }
+    Ok(response)
 }

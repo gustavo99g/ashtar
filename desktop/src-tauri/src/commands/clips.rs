@@ -182,7 +182,7 @@ fn cut_file(path: String) -> Result<PathBuf, AppError> {
 #[tauri::command]
 pub async fn clip_upload(path: String, url: String) -> Result<(), AppError> {
     let path = cut_file(path)?;
-    if !url.starts_with("https://") {
+    if !url.starts_with("https://") && !crate::api::is_local_clip_link(&url) {
         return Err(AppError::Internal("link de envio inválido".into()));
     }
     let result = put(&path, &url).await;
