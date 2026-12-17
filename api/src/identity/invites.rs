@@ -564,6 +564,16 @@ pub async fn redeem(
         .bind(now)
         .execute(&mut *tx)
         .await?;
+        // "Clipar transmissões" também (ADR 0040).
+        sqlx::query(
+            "INSERT OR IGNORE INTO user_permissions (user_id, permission, granted_at)
+             VALUES (?, ?, ?)",
+        )
+        .bind(&user.id)
+        .bind(super::permissions::Permission::CreateClips.key())
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
     }
 
     tx.commit().await?;

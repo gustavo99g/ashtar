@@ -49,6 +49,24 @@ async fn main() {
         }
     });
 
+    // Os prazos dos clipes (ADR 0040): quem transmite não respondeu, ou o envio parou.
+    println!(
+        "Clipes: {}",
+        if state.clips.is_some() {
+            "ligados (R2)"
+        } else {
+            "desligados (faltam as variáveis R2_*)"
+        }
+    );
+    let clips = state.clone();
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(api::clips::WATCH_EVERY);
+        loop {
+            every.tick().await;
+            api::watch_clips(&clips).await;
+        }
+    });
+
     // A lista de jogos detectáveis do Discord, ao subir e uma vez por dia (ADR 0033).
     let games = state.games.clone();
     tokio::spawn(async move {

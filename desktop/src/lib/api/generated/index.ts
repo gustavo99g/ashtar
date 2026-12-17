@@ -161,6 +161,32 @@ member_ids?: Array<string>, };
 export type ClientEvent = { "type": "idle", idle: boolean, } | { "type": "typing", channel_id: string, };
 
 /**
+ * Um clipe, como o app vê.
+ */
+export type Clip = { id: string, clipper_id: string, streamer_id: string, seconds: number, status: ClipStatus, reason: string | null, 
+/**
+ * A mensagem no #clipes, quando pronto.
+ */
+message_id: string | null, requested_at: number, };
+
+/**
+ * O que quem transmite manda ao terminar o envio: as medidas do vídeo (a API não decodifica) e a
+ * capa, enviada antes como um anexo comum.
+ */
+export type ClipReady = { width: number, height: number, duration_ms: number, thumbnail?: string, };
+
+export type ClipStatus = "requested" | "uploading" | "ready" | "failed";
+
+/**
+ * O link de envio que [`start_upload`] devolve.
+ */
+export type ClipUpload = { clip: Clip, 
+/**
+ * O `PUT` do MP4 vai para este endereço (o R2), sem o token da API.
+ */
+url: string, max_bytes: number, };
+
+/**
  * Uma conversa como a lista do app mostra, do ponto de vista de quem pede.
  */
 export type Conversation = { 
@@ -195,6 +221,12 @@ category_id?: string, topic?: string,
  * Restrito a `member_ids` (ADR 0028). Ausente é de todos.
  */
 restricted?: boolean, member_ids?: Array<string>, };
+
+export type CreateClipRequest = { 
+/**
+ * De quem é a transmissão (o próprio id, para clipar a própria).
+ */
+streamer_id: string, seconds: number, };
 
 export type CreateEmojiRequest = { name: string, 
 /**
@@ -293,21 +325,33 @@ reason?: InviteRefusal, };
  * O `kind` de toda recusa da API. O app decide o que mostrar por ele, nunca
  * pela mensagem.
  */
-export type ErrorKind = "unauthenticated" | "unknown_device" | "forbidden" | "invalid_invite" | "invalid_nick" | "invalid_display_name" | "nick_taken" | "invalid_device_key" | "device_already_linked" | "invalid_request" | "not_found" | "conflict" | "too_many_attempts" | "too_many_messages" | "too_many_sounds" | "internal" | "client_outdated" | "share_limit" | "timeout" | "file_too_large" | "disk_full";
+export type ErrorKind = "unauthenticated" | "unknown_device" | "forbidden" | "invalid_invite" | "invalid_nick" | "invalid_display_name" | "nick_taken" | "invalid_device_key" | "device_already_linked" | "invalid_request" | "not_found" | "conflict" | "too_many_attempts" | "too_many_messages" | "too_many_sounds" | "internal" | "client_outdated" | "share_limit" | "timeout" | "file_too_large" | "disk_full" | "clips_off" | "too_many_clips" | "clips_full";
+
+export type FailClipRequest = { 
+/**
+ * O que deu errado, para o aviso de quem clipou.
+ */
+reason: string, };
 
 /**
  * Para que o arquivo serve.
  */
-export type FileKind = "avatar" | "attachment" | "preview" | "emoji" | "sound";
+export type FileKind = "avatar" | "attachment" | "preview" | "emoji" | "sound" | "clip";
 
 /**
  * O link curto do vídeo: o `<video>` não manda o cabeçalho do token.
  */
 export type FileLink = { 
 /**
- * O caminho na API (`/api/files/{id}/stream?...`), sem o endereço.
+ * O caminho na API (`/api/files/{id}/stream?...`), sem o endereço. Vazio no clipe, que vem
+ * pelo `url`.
  */
-path: string, expires_at: number, };
+path: string, expires_at: number, 
+/**
+ * O endereço inteiro, quando o vídeo não está na API: o link assinado do R2 de um clipe (ADR
+ * 0040). O app usa este no lugar do `path`.
+ */
+url?: string, };
 
 /**
  * O que o app sabe de um arquivo.
@@ -541,7 +585,15 @@ can_approve_sounds: boolean,
 /**
  * Se as Configurações mostram Aparelhos de transmissão (ADR 0038).
  */
-can_stream_from_device: boolean, };
+can_stream_from_device: boolean, 
+/**
+ * Se o Clipar aparece nas transmissões (ADR 0040).
+ */
+can_create_clips: boolean, 
+/**
+ * Se pode apagar os clipes dos outros no #clipes (ADR 0040).
+ */
+can_manage_clips: boolean, };
 
 export type MediaFilter = "media" | "files";
 
@@ -864,7 +916,7 @@ by_name: string, } | { "type": "voice.disconnected", by: string, by_name: string
 /**
  * A sala de voz do grupo ou a conversa da ligação.
  */
-channel_id: string, } | { "type": "channel.state", channel_id: string, state: ReadState, } | { "type": "call.ringing", call: CallView, } | { "type": "call.accepted", call: CallView, } | { "type": "call.ended", call_id: string, channel_id: string, outcome: CallOutcome, duration: number | null, };
+channel_id: string, } | { "type": "clip.requested", clip: Clip, } | { "type": "clip.updated", clip: Clip, } | { "type": "clips.full", used_bytes: number, max_bytes: number, } | { "type": "channel.state", channel_id: string, state: ReadState, } | { "type": "call.ringing", call: CallView, } | { "type": "call.accepted", call: CallView, } | { "type": "call.ended", call_id: string, channel_id: string, outcome: CallOutcome, duration: number | null, };
 
 export type ServerStatus = { api: ApiStatus, livekit: LiveKitStatus, 
 /**

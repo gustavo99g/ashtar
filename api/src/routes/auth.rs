@@ -108,6 +108,10 @@ pub struct MeResponse {
     pub can_approve_sounds: bool,
     /// Se as Configurações mostram Aparelhos de transmissão (ADR 0038).
     pub can_stream_from_device: bool,
+    /// Se o Clipar aparece nas transmissões (ADR 0040).
+    pub can_create_clips: bool,
+    /// Se pode apagar os clipes dos outros no #clipes (ADR 0040).
+    pub can_manage_clips: bool,
 }
 
 #[derive(Debug, Deserialize, TS)]
@@ -322,6 +326,8 @@ async fn me_response(state: &AppState, user: &User) -> Result<MeResponse, ApiErr
         can_stream_from_device: effective
             .iter()
             .any(|(p, _)| *p == Permission::StreamFromDevice),
+        can_create_clips: effective.iter().any(|(p, _)| *p == Permission::CreateClips),
+        can_manage_clips: effective.iter().any(|(p, _)| *p == Permission::ManageClips),
     })
 }
 
