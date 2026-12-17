@@ -87,6 +87,21 @@ pub enum Source {
     Logs,
 }
 
+/// Para onde um redirecionamento da API manda, se for para um endereço `https` (o R2) ou para a
+/// pasta dos clipes da API local.
+fn redirect_target(response: &reqwest::Response) -> Option<String> {
+    if !response.status().is_redirection() {
+        return None;
+    }
+    let location = response
+        .headers()
+        .get(reqwest::header::LOCATION)?
+        .to_str()
+        .ok()?;
+    (location.starts_with("https://") || super::is_local_clip_link(location))
+        .then(|| location.to_owned())
+}
+
 /// Baixa o arquivo `id` para `dir` com o nome `name` (ou o próximo livre) e devolve o caminho.
 /// Enquanto baixa, grava em `<caminho>.part`; só no fim ganha o nome certo.
 pub async fn download(
@@ -114,6 +129,16 @@ pub async fn download(
         .send()
         .await
         .map_err(|error| transport(&path, error))?;
+    // O clipe (ADR 0040) está no R2: a API responde 307 com o link assinado. O token da API não vai
+    // junto (o redirecionamento automático fica desligado justamente para ele não sair daqui).
+    let response = match redirect_target(&response) {
+        Some(location) => client()?
+            .get(location)
+            .send()
+            .await
+            .map_err(|error| transport(&path, error))?,
+        None => response,
+    };
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
         let bytes = response.bytes().await.unwrap_or_default();

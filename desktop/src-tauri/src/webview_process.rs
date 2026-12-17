@@ -15,8 +15,12 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
+#[cfg(windows)]
+use tauri::Manager;
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+#[cfg(windows)]
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
@@ -38,8 +42,13 @@ pub fn exclude_target(own_pid: u32, webview_pid: Option<u32>) -> u32 {
     webview_pid.unwrap_or(own_pid)
 }
 
+/// Fora do Windows não há WebView2 nem captura de áudio (ADR 0041): nada a ler.
+#[cfg(not(windows))]
+pub fn refresh(_app: &AppHandle) {}
+
 /// Lê o PID do navegador do WebView2 e o guarda. Roda na thread da janela, então a leitura chega
 /// um instante depois: quem inicia um compartilhamento já lê o valor da abertura.
+#[cfg(windows)]
 pub fn refresh(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         tracing::warn!("sem janela principal para ler o processo do WebView2");
@@ -65,6 +74,7 @@ pub fn refresh(app: &AppHandle) {
     }
 }
 
+#[cfg(windows)]
 fn remember(pid: u32) {
     let previous = BROWSER_PID.swap(pid, Ordering::AcqRel);
     let own = std::process::id();
@@ -84,6 +94,7 @@ fn remember(pid: u32) {
 }
 
 /// O processo que criou `pid`, se ele existe.
+#[cfg(windows)]
 fn parent_pid(pid: u32) -> Option<u32> {
     // SAFETY: o snapshot é só leitura e fechado no fim; `entry` leva o `dwSize` que a API pede.
     unsafe {
@@ -121,6 +132,7 @@ mod tests {
         assert_eq!(exclude_target(100, None), 100);
     }
 
+    #[cfg(windows)]
     #[test]
     fn o_pai_do_processo_atual_e_achado() {
         let me = std::process::id();
@@ -129,6 +141,7 @@ mod tests {
         assert_ne!(parent, 0);
     }
 
+    #[cfg(windows)]
     #[test]
     fn um_pid_que_nao_existe_nao_tem_pai() {
         assert_eq!(parent_pid(u32::MAX), None);

@@ -1,0 +1,293 @@
+//! As rotas dos clipes (ADR 0040). A regra fica em [`crate::clips`]; aqui ficam os eventos.
+
+use axum::Json;
+use axum::body::Body;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use serde::Deserialize;
+use tokio_util::io::ReaderStream;
+use ts_rs::TS;
+
+use super::auth::CurrentUser;
+use super::extract::ApiJson;
+use crate::AppState;
+use crate::clips::{self, Clip, ClipReady, ClipStorage, ClipUpload};
+use crate::db::now;
+use crate::error::ApiError;
+use crate::identity::users;
+use crate::realtime::ServerEvent;
+
+#[derive(Debug, Deserialize, TS)]
+#[ts(export, export_to = "index.ts")]
+pub struct CreateClipRequest {
+    /// De quem é a transmissão (o próprio id, para clipar a própria).
+    pub streamer_id: String,
+    #[ts(type = "number")]
+    pub seconds: i64,
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[ts(export, export_to = "index.ts")]
+pub struct FailClipRequest {
+    /// O que deu errado, para o aviso de quem clipou.
+    pub reason: String,
+}
+
+fn storage(state: &AppState) -> Result<&ClipStorage, ApiError> {
+    state.clips.as_deref().ok_or(ApiError::ClipsOff)
+}
+
+/// Manda o `clip.updated` para quem clipou e para quem transmite.
+pub fn notify(state: &AppState, clip: &Clip) {
+    let mut to = vec![clip.clipper_id.clone()];
+    if clip.streamer_id != clip.clipper_id {
+        to.push(clip.streamer_id.clone());
+    }
+    state
+        .hub
+        .publish_to(&to, &ServerEvent::ClipUpdated { clip: clip.clone() });
+}
+
+/// Avisa o dono do espaço cheio, no máximo uma vez por dia.
+async fn alert_full(state: &AppState) {
+    let now = now();
+    let last = state
+        .clips_alerted_at
+        .load(std::sync::atomic::Ordering::Relaxed);
+    if now - last < 24 * 3600 {
+        return;
+    }
+    let Ok(used) = clips::used_bytes(&state.db).await else {
+        return;
+    };
+    if let Ok(Some(owner)) = users::find_owner(&state.db).await {
+        state
+            .clips_alerted_at
+            .store(now, std::sync::atomic::Ordering::Relaxed);
+        state.hub.publish_to(
+            &[owner.id],
+            &ServerEvent::ClipsFull {
+                used_bytes: used,
+                max_bytes: state.clips_space,
+            },
+        );
+    }
+}
+
+/// `POST /api/clips`: 201 com o clipe `requested`, e o `clip.requested` para quem transmite.
+pub async fn create(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ApiJson(request): ApiJson<CreateClipRequest>,
+) -> Result<(StatusCode, Json<Clip>), ApiError> {
+    storage(&state)?;
+    let result = clips::request(
+        &state.db,
+        &state.hub,
+        clips::Request {
+            actor: &user,
+            streamer_id: &request.streamer_id,
+            seconds: request.seconds,
+            space: state.clips_space,
+            now: now(),
+        },
+    )
+    .await;
+    let clip = match result {
+        Ok(clip) => clip,
+        Err(ApiError::ClipsFull) => {
+            alert_full(&state).await;
+            return Err(ApiError::ClipsFull);
+        }
+        Err(error) => return Err(error),
+    };
+    state.hub.publish_to(
+        std::slice::from_ref(&clip.streamer_id),
+        &ServerEvent::ClipRequested { clip: clip.clone() },
+    );
+    Ok((StatusCode::CREATED, Json(clip)))
+}
+
+/// `GET /api/clips/{id}`: o clipe, para quem clipou e para quem transmite.
+pub async fn get(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Json<Clip>, ApiError> {
+    clips::find(&state.db, &id)
+        .await?
+        .filter(|clip| clip.clipper_id == user.id || clip.streamer_id == user.id)
+        .map(Json)
+        .ok_or_else(|| ApiError::NotFound("Esse clipe não existe.".into()))
+}
+
+/// `POST /api/clips/{id}/upload`: quem transmite pede o link do R2.
+pub async fn upload(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Json<ClipUpload>, ApiError> {
+    let storage = storage(&state)?;
+    let upload = clips::start_upload(&state.db, storage, &user, &id, now()).await?;
+    notify(&state, &upload.clip);
+    Ok(Json(upload))
+}
+
+/// `POST /api/clips/{id}/ready`: o MP4 chegou; a mensagem vai para o #clipes.
+pub async fn ready(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    ApiJson(ready): ApiJson<ClipReady>,
+) -> Result<Json<Clip>, ApiError> {
+    let storage = storage(&state)?;
+    let result = clips::finish(
+        &state.db,
+        storage,
+        &state.send_limiter,
+        &user,
+        &id,
+        ready,
+        now(),
+    )
+    .await;
+    let finished = match result {
+        Ok(finished) => finished,
+        Err(error) => {
+            // A falha que já virou `failed` vai para quem clipou também.
+            if let Ok(Some(clip)) = clips::find(&state.db, &id).await
+                && clip.streamer_id == user.id
+                && clip.status == clips::ClipStatus::Failed
+            {
+                notify(&state, &clip);
+            }
+            return Err(error);
+        }
+    };
+    let event = ServerEvent::MessageCreated {
+        message: finished.message,
+    };
+    super::messages::publish(&state, &finished.channel, &event).await?;
+    notify(&state, &finished.clip);
+    Ok(Json(finished.clip))
+}
+
+/// `POST /api/clips/{id}/fail`: quem transmite não conseguiu; quem clipou recebe o motivo.
+pub async fn fail(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    ApiJson(request): ApiJson<FailClipRequest>,
+) -> Result<Json<Clip>, ApiError> {
+    let clip = clips::fail(&state.db, &user, &id, &request.reason, now()).await?;
+    notify(&state, &clip);
+    Ok(Json(clip))
+}
+
+// ============================================================================
+// Os clipes numa pasta, em desenvolvimento (`ClipStorage::Local`)
+// ============================================================================
+
+fn local_grant(
+    state: &AppState,
+    token: &str,
+    upload: bool,
+) -> Result<(clips::storage::Grant, std::path::PathBuf), ApiError> {
+    let not_found = || ApiError::NotFound("Esse link não vale.".into());
+    let Some(ClipStorage::Local(local)) = state.clips.as_deref() else {
+        return Err(not_found());
+    };
+    let grant = local
+        .find(token)
+        .filter(|grant| grant.upload == upload)
+        .ok_or_else(not_found)?;
+    let path = local.path_of(&grant.key).ok_or_else(not_found)?;
+    Ok((grant, path))
+}
+
+/// `PUT /api/clips/local/{token}`: o MP4 de quem transmite, no lugar do R2. Até 250 MB.
+pub async fn local_put(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+    body: Body,
+) -> Result<StatusCode, ApiError> {
+    use futures_util::StreamExt;
+    use tokio::io::AsyncWriteExt;
+
+    let (_, path) = local_grant(&state, &token, true)?;
+    if let Some(parent) = path.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    let partial = path.with_extension("part");
+    let mut file = tokio::fs::File::create(&partial).await?;
+    let mut size = 0u64;
+    let mut stream = body.into_data_stream();
+    while let Some(chunk) = stream.next().await {
+        let Ok(chunk) = chunk else {
+            let _ = tokio::fs::remove_file(&partial).await;
+            return Err(ApiError::InvalidRequest("O envio parou no meio.".into()));
+        };
+        size += chunk.len() as u64;
+        if size > clips::MAX_BYTES {
+            let _ = tokio::fs::remove_file(&partial).await;
+            return Err(ApiError::FileTooLarge("250 MB"));
+        }
+        file.write_all(&chunk).await?;
+    }
+    file.flush().await?;
+    drop(file);
+    tokio::fs::rename(&partial, &path).await?;
+    Ok(StatusCode::OK)
+}
+
+/// `GET /api/clips/local/{token}`: o MP4, com `Range` (o `<video>` pula para o meio).
+pub async fn local_get(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+
+    let (grant, path) = local_grant(&state, &token, false)?;
+    let mut handle = tokio::fs::File::open(&path)
+        .await
+        .map_err(|_| ApiError::NotFound("Esse clipe não existe.".into()))?;
+    let length = handle.metadata().await?.len();
+    let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
+    let range = match super::files::requested_range(range, length) {
+        Ok(range) => range,
+        Err(_) => return Ok(StatusCode::RANGE_NOT_SATISFIABLE.into_response()),
+    };
+    let mut response = match range {
+        Some((start, end)) => {
+            handle.seek(std::io::SeekFrom::Start(start)).await?;
+            let part = handle.take(end - start + 1);
+            let mut response = Body::from_stream(ReaderStream::new(part)).into_response();
+            *response.status_mut() = StatusCode::PARTIAL_CONTENT;
+            let out = response.headers_mut();
+            out.insert(header::CONTENT_LENGTH, HeaderValue::from(end - start + 1));
+            if let Ok(value) = HeaderValue::from_str(&format!("bytes {start}-{end}/{length}")) {
+                out.insert(header::CONTENT_RANGE, value);
+            }
+            response
+        }
+        None => {
+            let mut response = Body::from_stream(ReaderStream::new(handle)).into_response();
+            response
+                .headers_mut()
+                .insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+            response
+        }
+    };
+    let out = response.headers_mut();
+    out.insert(header::CONTENT_TYPE, HeaderValue::from_static("video/mp4"));
+    out.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    if let Some(name) = &grant.download {
+        out.insert(
+            header::CONTENT_DISPOSITION,
+            super::files::disposition(false, name),
+        );
+    }
+    Ok(response)
+}

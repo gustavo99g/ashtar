@@ -12,6 +12,7 @@ mod sink;
 pub mod audio;
 pub mod bitrate;
 pub mod black;
+pub mod clips;
 #[cfg(test)]
 mod diagnostics;
 pub mod encoded;
@@ -20,13 +21,15 @@ pub mod focus;
 pub mod h264;
 pub mod leveler;
 pub mod platform;
+#[cfg(windows)]
 pub mod publisher;
 pub mod quality;
 pub mod screenshot;
 pub mod share;
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod share_e2e;
 pub mod sources;
+pub mod target;
 pub mod thumbnails;
 pub mod video;
 

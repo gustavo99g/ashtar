@@ -48,3 +48,5 @@ dist-ssr
 # estes caminhos: um `files/` solto pegaria também o código em `api/src/files/`.
 /files/
 /api/files/
+# Os clipes da API em desenvolvimento, sem o R2 (ADR 0040).
+clips-dev/

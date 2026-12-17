@@ -186,6 +186,22 @@ pub enum ServerEvent {
         /// A sala de voz do grupo ou a conversa da ligação.
         channel_id: String,
     },
+    /// Alguém clipou a transmissão de quem recebe (ADR 0040): só para quem transmite, que corta
+    /// os últimos `seconds` na hora e envia.
+    #[serde(rename = "clip.requested")]
+    ClipRequested { clip: crate::clips::Clip },
+    /// Um clipe mudou de situação (enviando, pronto, falhou): para quem clipou e para quem
+    /// transmite.
+    #[serde(rename = "clip.updated")]
+    ClipUpdated { clip: crate::clips::Clip },
+    /// O espaço dos clipes chegou ao teto (ADR 0040): só para o dono, no máximo uma vez por dia.
+    #[serde(rename = "clips.full")]
+    ClipsFull {
+        #[ts(type = "number")]
+        used_bytes: u64,
+        #[ts(type = "number")]
+        max_bytes: u64,
+    },
     /// O estado de um canal ou conversa mudou para a pessoa (leu, marcou tudo
     /// como lido, silenciou). Só vai para as conexões dela: é o que zera o
     /// número no outro computador.
@@ -245,6 +261,9 @@ impl ServerEvent {
             | Self::SoundsQueue { .. }
             | Self::SoundReviewed { .. }
             | Self::SoundPlayed { .. }
+            | Self::ClipRequested { .. }
+            | Self::ClipUpdated { .. }
+            | Self::ClipsFull { .. }
             | Self::ChannelsChanged { .. } => false,
         }
     }

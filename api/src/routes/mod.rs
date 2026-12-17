@@ -2,6 +2,7 @@ pub mod admin;
 pub mod auth;
 pub mod calls;
 pub mod channels;
+pub mod clips;
 pub mod dms;
 pub mod emojis;
 pub mod extract;

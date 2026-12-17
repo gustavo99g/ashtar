@@ -118,6 +118,7 @@ import {
 import { clearVoiceOrder, useVoiceOrder } from "../stores/voiceOrderStore";
 import { RoomAudio } from "./RoomAudio";
 import { VoiceStateReport } from "./VoiceStateReport";
+import { hasWebRtc, VOICE_UNSUPPORTED } from "@/lib/platform";
 
 // O LiveKit escreve cada passo da conexão no console; só avisos e erros ficam.
 setLogLevel(LogLevel.warn);
@@ -490,6 +491,12 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
 		});
 
 		async function connect() {
+			// Sem WebRTC (o WebKitGTK do Linux, ADR 0041), nem pede o token: diz por quê.
+			if (!hasWebRtc()) {
+				setConnectionState("error");
+				setError({ kind: "connection", message: VOICE_UNSUPPORTED });
+				return;
+			}
 			try {
 				setConnectionState(recovery.current ? "reconnecting" : "connecting");
 				setError(null);

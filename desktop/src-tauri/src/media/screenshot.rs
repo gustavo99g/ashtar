@@ -75,12 +75,20 @@ impl Shot {
 
     /// A miniatura do aviso, em `data:image/jpeg;base64,...`.
     pub fn thumbnail(&self) -> Result<String, AppError> {
+        Ok(format!(
+            "data:image/jpeg;base64,{}",
+            STANDARD.encode(self.jpeg(THUMB_WIDTH)?)
+        ))
+    }
+
+    /// Um JPEG de no máximo `max_width` de largura (a miniatura do aviso, a capa do clipe).
+    pub fn jpeg(&self, max_width: u32) -> Result<Vec<u8>, AppError> {
         let (width, height) = self.0.dimensions();
-        let scale = f64::from(THUMB_WIDTH) / f64::from(width.max(1));
+        let scale = f64::from(max_width) / f64::from(width.max(1));
         let small = if scale < 1.0 {
             image::imageops::resize(
                 &self.0,
-                THUMB_WIDTH,
+                max_width,
                 ((f64::from(height) * scale).round() as u32).max(1),
                 FilterType::Triangle,
             )
@@ -92,7 +100,7 @@ impl Shot {
         JpegEncoder::new_with_quality(&mut out, 80)
             .encode_image(&rgb)
             .map_err(|error| AppError::Internal(format!("miniatura do print: {error}")))?;
-        Ok(format!("data:image/jpeg;base64,{}", STANDARD.encode(out)))
+        Ok(out)
     }
 }
 

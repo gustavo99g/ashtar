@@ -20,6 +20,13 @@ export {
 	updateChannel,
 } from "./channels";
 export {
+	createClip,
+	failClip,
+	finishClip,
+	getClip,
+	startClipUpload,
+} from "./clips";
+export {
 	acceptCall,
 	type CallHangup,
 	hangUpCall,
