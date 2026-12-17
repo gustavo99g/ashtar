@@ -97,7 +97,9 @@ fn redirect_target(response: &reqwest::Response) -> Option<String> {
         .get(reqwest::header::LOCATION)?
         .to_str()
         .ok()?;
-    location.starts_with("https://").then(|| location.to_owned())
+    location
+        .starts_with("https://")
+        .then(|| location.to_owned())
 }
 
 /// Baixa o arquivo `id` para `dir` com o nome `name` (ou o próximo livre) e devolve o caminho.
