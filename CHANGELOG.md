@@ -1,5 +1,13 @@
 # O que há de novo no Ashtar
 
+## 1.1.0
+
+- Clipes: assistindo uma transmissão em foco, aperte Clipar e os últimos segundos dela viram um vídeo no novo canal #clipes, com o seu nome e o de quem transmitia. A setinha do botão escolhe 30 segundos, 1 minuto ou 2 minutos.
+- Ctrl + Shift + K clipa de qualquer janela a transmissão em foco, a que você assiste ou a sua. Dá para trocar o atalho em Configurações › Atalhos.
+- Quem transmite recebe um aviso quando alguém clipa, e quem clipou fica sabendo quando o clipe fica pronto ou por que não saiu.
+- No #clipes, o clipe toca como qualquer vídeo do chat: responda, reaja, fixe, encaminhe e baixe.
+- O Ashtar começou a funcionar no Linux, por enquanto só com o chat: a voz e a transmissão ainda não funcionam lá.
+
 ## 1.0.0
 
 - O Ashtar chegou à 1.0, e eu não sei bem como agradecer do tamanho que vocês merecem. Lá em agosto ele era só uma ideia meio maluca: fazer um lugar nosso, para jogar e transmitir juntos sem a imagem travar. Foram quatro meses, muitas madrugadas, muita coisa quebrando na pior hora e muita vontade de desistir que passou quando eu via vocês entrando na sala de novo. Hoje ele tem nome, se atualiza sozinho, tem ligações, salas, várias transmissões ao mesmo tempo, soundboard e agora o overlay, mas o que eu mais gosto nele não está em nenhuma dessas linhas: são as noites que a gente passou aqui dentro, rindo, jogando, reclamando e assistindo junto. Obrigado por cada teste, cada print de erro, cada "caiu de novo", por terem tido paciência com cada versão quebrada e por terem confiado em uma coisa feita em casa. Cada linha desse código tem um pouco de vocês. Esta versão é de vocês. Nos vemos na sala. ❤️

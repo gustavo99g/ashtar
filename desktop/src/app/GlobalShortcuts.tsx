@@ -152,7 +152,9 @@ export function handleShortcut(
 			});
 			return;
 		case "clip":
-			void takeClip(voice.room, voice.screenShare, canClip);
+			void takeClip(voice.room, voice.screenShare, canClip).then((asked) => {
+				if (asked) playRoomSound("screenshot", { gap: false });
+			});
 			return;
 		case "overlay":
 			void overlayToggle().catch(() => {});

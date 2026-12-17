@@ -1195,44 +1195,35 @@ v0.4    VPS dimensionada para várias transmissões
 
 ---
 
-# v1.1 — Clipes e replay (planejada)
+# v1.1 — Clipes e a base do Linux (em andamento)
+
+Plano: `docs/plans/v1.1-clipes-e-linux.md`. ADRs 0040 (clipes) e 0041 (Linux).
 
 ## Objetivo
 
-Guardar os melhores momentos do grupo: clipes das transmissões, vistos por todos num canal próprio, e replay
-em segundo plano dos jogos jogados juntos. Nada disso entra antes da v1.0, mas a base é preparada antes (ver
-"Depende de").
+Guardar os melhores momentos do grupo: qualquer um que assiste uma transmissão clipa os últimos segundos, e o clipe
+aparece para todos no #clipes. E o começo do Linux: o app compila, abre e conversa no chat.
 
 ## Clipes das transmissões
 
-* qualquer um que esteja assistindo uma transmissão do grupo pode clipar;
-* o clipe é gravado **no PC de quem assiste**: o servidor repassa o H.264 original sem recodificar, então quem
-  assiste tem os mesmos bytes que quem transmite. Quem transmite não gasta upload nem disco;
-* buffer em disco, em pedaços (ex.: os últimos 5 min), para clipes de mais de 1 min; o corte fino fica no canal
-  de clipes;
-* o clipe vai para um **canal de clipes** no chat, com player e miniatura, visível para todos;
-* a decidir: limite de duração ou tamanho por clipe (5 min a 8 Mbps são ~300 MB) e se quem transmite vê quem
-  clipou.
+* quem tem "Clipar transmissões" (todo mundo, por padrão) clipa 30 s, 1 min ou 2 min, pelo botão da transmissão em
+  foco ou pelo atalho `Ctrl+Shift+K`;
+* o clipe é gravado **no PC de quem transmite** (Kid, 17/12), na qualidade em que a transmissão saiu, e vai direto
+  para o R2 ("por enquanto");
+* o clipe vira uma mensagem no #clipes em nome de quem clipou, com o nome de quem transmitia;
+* o replay dos jogos saiu da 1.1 (Kid, 17/12) e foi para "Depois da v1.0".
 
-## Replay dos jogos
+## Linux
 
-* com duas ou mais pessoas na sala, o app de cada um reconhece um jogo aberto e grava em segundo plano os
-  últimos minutos, pelo mesmo caminho do publicador nativo (WGC → GPU → encoder de hardware), sem transmitir;
-* cada um salva **o próprio** replay, com uma tecla de atalho, e decide se envia;
-* o envio vai para um armazenamento grande, possivelmente um homelab próprio, por uma API compatível com S3.
-
-## Depende de
-
-* v0.2.4: saída do encoder com mais de um destino (o `Fanout`);
-* v0.7: armazenamento de arquivos e anexos de vídeo no chat;
-* v0.8: reconhecimento de jogos (o cartão do jogo, ADR 0033), reaproveitado para ligar o replay.
+* o crate do desktop compila fora do Windows, com CI no Ubuntu e um `.deb` e um AppImage de teste;
+* sem voz e sem transmissão no Linux por enquanto: o WebKitGTK vem sem WebRTC.
 
 ## Critérios de conclusão
 
 ```text
-assistir uma transmissão → clipar os últimos 2 min → o clipe aparece no canal de clipes para todos
+assistir uma transmissão → clipar o último minuto → o clipe aparece no #clipes para todos em menos de 1 min
  +
-jogar com o grupo → salvar o replay com o atalho → o arquivo fica no PC, pronto para enviar
+instalar o .deb no Ubuntu → entrar pelo convite → conversar no chat
 ```
 
 ---
@@ -1242,6 +1233,7 @@ jogar com o grupo → salvar o replay com o atalho → o arquivo fica no PC, pro
 Funcionalidades que podem ser avaliadas posteriormente:
 
 ```text
+- replay dos jogos jogados juntos (saiu da v1.1 em 17/12): gravar em segundo plano e salvar com um atalho;
 - cliente web;
 - suporte a Linux;
 - câmera;
