@@ -27,9 +27,11 @@ use crate::error::AppError;
 use crate::media::h264::{nal_types, ParamSets};
 use crate::media::video::h264_level;
 
-/// O GOP: um keyframe a cada 30 s no máximo. Os keyframes de verdade vêm sob pedido (alguém
-/// entrou, a rede perdeu pacotes); este só garante que um decoder perdido se recupere sozinho.
-pub const GOP_SECONDS: u32 = 30;
+/// O GOP: um keyframe a cada 4 s no máximo. Os keyframes de verdade vêm sob pedido (alguém
+/// entrou, a rede perdeu pacotes). Era 30 s até a v1.0; com os clipes (decisão 3 do plano da
+/// v1.1) o clipe começa no keyframe de antes do trecho pedido, e 4 s é o máximo que ele ganha a
+/// mais no começo. Pode custar um pouco de nitidez no mesmo bitrate (medir no M25).
+pub const GOP_SECONDS: u32 = 4;
 
 /// Quantas das primeiras saídas do encoder vão para o log, com os tipos de NAL.
 pub const FIRST_OUTPUTS_LOGGED: u32 = 3;

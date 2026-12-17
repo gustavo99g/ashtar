@@ -174,6 +174,8 @@ pub fn run(log_file: logging::LateFile) {
             commands::activity::activity_windows,
             commands::activity::activity_detectable_etag,
             commands::activity::activity_set_detectable,
+            commands::clips::clip_cut,
+            commands::clips::clip_upload,
             commands::screenshot::screenshot_source,
             commands::screenshot::screenshot_image,
             commands::screenshot::open_screenshot_dir,

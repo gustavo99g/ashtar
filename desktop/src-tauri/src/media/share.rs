@@ -32,6 +32,8 @@ use std::{
 use tracing::{debug, info, warn};
 
 #[cfg(windows)]
+use crate::media::clips::{self, ClipRecorder};
+#[cfg(windows)]
 use crate::media::publisher::Publisher;
 
 use crate::{
@@ -636,10 +638,12 @@ impl Drop for ShareManager {
 // O caminho de verdade
 // ============================================================================
 
-/// A conexão de verdade: o [`Publisher`] e a captura de áudio de hoje.
+/// A conexão de verdade: o [`Publisher`], a captura de áudio de hoje e o gravador dos clipes.
 #[cfg(windows)]
 struct NativeLink {
     publisher: Publisher,
+    /// Os últimos 2 min, para os clipes (ADR 0040). `None` no plano B, que não tem H.264.
+    recorder: Option<ClipRecorder>,
 }
 
 #[cfg(windows)]
@@ -653,7 +657,11 @@ impl Link for NativeLink {
             return Ok(None);
         }
         let sink = self.publisher.publish_audio()?;
-        match spawn_audio_capture(mode, sink, on_end) {
+        let spawned = match &self.recorder {
+            Some(recorder) => spawn_audio_capture(mode, recorder.audio_tee(sink), on_end),
+            None => spawn_audio_capture(mode, sink, on_end),
+        };
+        match spawned {
             Ok(Some(handle)) => Ok(Some(handle)),
             Ok(None) => {
                 self.publisher.unpublish_audio();
@@ -683,6 +691,9 @@ impl Link for NativeLink {
     }
 
     fn close(self: Box<Self>) {
+        if self.recorder.is_some() {
+            clips::set_active(None);
+        }
         self.publisher.close();
     }
 }
@@ -698,6 +709,21 @@ fn start_native(
     let mut publisher = Publisher::connect(target, ends.link_lost)?;
     publisher.set_leveler(leveler);
     let mut sink = Fanout::new().with(publisher.video_sink());
+    // O buffer dos clipes (ADR 0040): só com o encoder de hardware, que entrega H.264 pronto.
+    let recorder = if config.software_encoder {
+        None
+    } else {
+        match ClipRecorder::start(config.source) {
+            Ok(recorder) => Some(recorder),
+            Err(error) => {
+                warn!(%error, "sem o buffer dos clipes nesta transmissão");
+                None
+            }
+        }
+    };
+    if let Some(recorder) = &recorder {
+        sink = sink.with(recorder.video_sink());
+    }
     // Para conferir a imagem que saiu do encoder: `ASHTAR_DUMP_H264=C:\caminho\tela.h264` grava
     // o H.264 da transmissão (abre com o ffplay).
     if let Some(path) = std::env::var_os("ASHTAR_DUMP_H264") {
@@ -726,11 +752,15 @@ fn start_native(
         video.stop_and_join();
         return Err(error);
     }
+    clips::set_active(recorder.clone());
     Ok(Started {
         video,
         control,
         stats,
-        link: Box::new(NativeLink { publisher }),
+        link: Box::new(NativeLink {
+            publisher,
+            recorder,
+        }),
     })
 }
 

@@ -44,6 +44,9 @@ tauri-plugin-deep-link = "2.6.2"
 # O Baixar do chat (v0.7) lê a resposta em pedaços.
 futures-util = "0.3"
 tauri-plugin-single-instance = { version = "2.5.4", features = ["deep-link"] }
+# Os clipes (v1.1, ADR 0040): o MP4 do trecho, montado sem recodificar o vídeo.
+mp4 = "0.14"
+bytes = "1"
 
 
 # Só no Windows (ADR 0041): a captura, o encoder, o overlay, os atalhos e o resto do que chama o

@@ -12,6 +12,7 @@ mod sink;
 pub mod audio;
 pub mod bitrate;
 pub mod black;
+pub mod clips;
 #[cfg(test)]
 mod diagnostics;
 pub mod encoded;
