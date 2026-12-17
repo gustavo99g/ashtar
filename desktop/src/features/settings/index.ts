@@ -1,5 +1,8 @@
 export { useApplyTheme } from "./hooks/useApplyTheme";
 export {
+	CLIP_SECONDS,
+	type ClipSeconds,
+	DEFAULT_CLIP_SECONDS,
 	DEFAULT_NOTIFICATIONS,
 	DEFAULT_ROOM_SOUNDS,
 	type NotificationPrefs,

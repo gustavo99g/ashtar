@@ -59,7 +59,7 @@ export function screenshotName(person: string, at = new Date()): string {
 	return `${person} ${date} ${two(at.getHours())}-${two(at.getMinutes())}`;
 }
 
-function personName(room: Room, id: string): string {
+export function personName(room: Room, id: string): string {
 	const participant: RemoteParticipant | undefined =
 		room.remoteParticipants.get(shareOwner(id)) ??
 		room.remoteParticipants.get(screenIdentityOf(id));

@@ -4,6 +4,7 @@ import { playPttSound } from "@/features/notifications";
 import {
 	requestPlay,
 	setPushToTalkHeld,
+	takeClip,
 	useInputChoice,
 	type VoiceContextValue,
 } from "@/features/voice";
@@ -24,6 +25,7 @@ vi.mock("@/features/voice", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/features/voice")>()),
 	setPushToTalkHeld: vi.fn(),
 	requestPlay: vi.fn(async () => true),
+	takeClip: vi.fn(async () => true),
 	slotSound: (index: number) => (index === 1 ? { id: "buzina" } : null),
 }));
 
@@ -101,5 +103,13 @@ describe("os atalhos globais", () => {
 		handleShortcut("overlay", true, v);
 		handleShortcut("overlay", false, v);
 		expect(overlayToggle).toHaveBeenCalledTimes(1);
+	});
+
+	it("clipar leva a permissão, só ao apertar", () => {
+		const v = voice();
+		handleShortcut("clip", false, v, "me", true);
+		expect(takeClip).not.toHaveBeenCalled();
+		handleShortcut("clip", true, v, "me", true);
+		expect(takeClip).toHaveBeenCalledWith(v.room, v.screenShare, true);
 	});
 });

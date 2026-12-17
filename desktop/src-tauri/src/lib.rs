@@ -176,6 +176,7 @@ pub fn run(log_file: logging::LateFile) {
             commands::activity::activity_set_detectable,
             commands::clips::clip_cut,
             commands::clips::clip_upload,
+            commands::clips::clip_discard,
             commands::screenshot::screenshot_source,
             commands::screenshot::screenshot_image,
             commands::screenshot::open_screenshot_dir,

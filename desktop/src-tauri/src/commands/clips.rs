@@ -169,20 +169,33 @@ async fn put(path: &Path, url: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Manda o clipe cortado para `url` (o link de envio que a API deu) e apaga o arquivo.
-#[tauri::command]
-pub async fn clip_upload(path: String, url: String) -> Result<(), AppError> {
+/// O caminho de um clipe que o [`clip_cut`] cortou; qualquer outro arquivo é recusado.
+fn cut_file(path: String) -> Result<PathBuf, AppError> {
     let path = PathBuf::from(path);
-    // Só os arquivos que o `clip_cut` cortou, e só para um link https.
     if path.parent() != Some(out_dir().as_path()) {
         return Err(AppError::Internal("esse arquivo não é um clipe".into()));
     }
+    Ok(path)
+}
+
+/// Manda o clipe cortado para `url` (o link de envio que a API deu) e apaga o arquivo.
+#[tauri::command]
+pub async fn clip_upload(path: String, url: String) -> Result<(), AppError> {
+    let path = cut_file(path)?;
     if !url.starts_with("https://") {
         return Err(AppError::Internal("link de envio inválido".into()));
     }
     let result = put(&path, &url).await;
     let _ = tokio::fs::remove_file(&path).await;
     result
+}
+
+/// Apaga um clipe cortado que não vai subir.
+#[tauri::command]
+pub async fn clip_discard(path: String) -> Result<(), AppError> {
+    let path = cut_file(path)?;
+    let _ = tokio::fs::remove_file(&path).await;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -210,6 +223,8 @@ mod tests {
         let inside = out_dir().join("1.mp4").to_string_lossy().into_owned();
         let result =
             tauri::async_runtime::block_on(clip_upload(inside, "http://example.com/x".into()));
+        assert!(result.is_err());
+        let result = tauri::async_runtime::block_on(clip_discard("/etc/passwd".into()));
         assert!(result.is_err());
     }
 }

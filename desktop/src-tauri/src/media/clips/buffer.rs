@@ -249,7 +249,8 @@ impl VideoBuffer {
         }
     }
 
-    /// Quantos segundos o buffer cobre hoje (o painel e os testes).
+    /// Quantos segundos o buffer cobre hoje.
+    #[cfg(test)]
     pub fn covered(&self) -> Duration {
         let first = self.segments.first().map(Segment::start_us);
         let last = self

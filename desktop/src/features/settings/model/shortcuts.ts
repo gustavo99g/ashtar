@@ -11,6 +11,7 @@ export type ShortcutId =
 	| "answer"
 	| "decline"
 	| "screenshot"
+	| "clip"
 	| "overlay"
 	| "sound1"
 	| "sound2"
@@ -43,6 +44,7 @@ export const SHORTCUT_IDS: readonly ShortcutId[] = [
 	"answer",
 	"decline",
 	"screenshot",
+	"clip",
 	"overlay",
 	"sound1",
 	"sound2",
@@ -57,6 +59,7 @@ export const SHORTCUT_NAMES: Record<ShortcutId, string> = {
 	answer: "Atender ligação",
 	decline: "Recusar ou desligar",
 	screenshot: "Tirar print da transmissão",
+	clip: "Clipar transmissão",
 	overlay: "Abrir o overlay",
 	sound1: "Tocar o som do lugar 1",
 	sound2: "Tocar o som do lugar 2",
@@ -117,6 +120,7 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
 	answer: ctrlShift("A"),
 	decline: ctrlShift("E"),
 	screenshot: ctrlShift("P"),
+	clip: ctrlShift("K"),
 	overlay: OVERLAY_SHORTCUT,
 	sound1: ctrlAlt(1),
 	sound2: ctrlAlt(2),

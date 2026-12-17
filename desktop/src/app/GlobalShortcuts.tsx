@@ -15,6 +15,7 @@ import {
 	requestPlay,
 	setPushToTalkHeld,
 	slotSound,
+	takeClip,
 	takeScreenshot,
 	useInputChoice,
 	useVoice,
@@ -37,6 +38,7 @@ import { keyInput, mouseInput } from "./windowInput";
  *   falar), com o clique, se ligado em Notificações.
  * - Atender e Recusar ou desligar: só fazem algo com uma ligação tocando, chamando ou no ar.
  * - Tirar print da transmissão: a em foco, a assistida ou a própria (`takeScreenshot`).
+ * - Clipar transmissão (v1.1): a mesma que o print pega, na duração das configurações (`takeClip`).
  * - Os lugares do soundboard (v0.9): tocam o som do lugar, com a pessoa numa sala ou ligação.
  * - Abrir o overlay (ADR 0039): abre ou fecha, com um jogo ou aplicativo em tela cheia na frente;
  *   fora disso, o Rust não faz nada.
@@ -49,9 +51,12 @@ export function GlobalShortcuts() {
 	const voice = useVoice();
 	const latest = useRef(voice);
 	latest.current = voice;
-	const userId = useOptionalMe()?.user.id ?? null;
+	const myself = useOptionalMe();
+	const userId = myself?.user.id ?? null;
 	const me = useRef(userId);
 	me.current = userId;
+	const canClip = useRef(false);
+	canClip.current = myself?.can_create_clips ?? false;
 
 	useEffect(() => {
 		const bindings = SHORTCUT_IDS.flatMap((id) => {
@@ -67,7 +72,13 @@ export function GlobalShortcuts() {
 		let alive = true;
 		let unlisten: (() => void) | null = null;
 		void onShortcut(({ id, pressed }) =>
-			handleShortcut(id as ShortcutId, pressed, latest.current, me.current),
+			handleShortcut(
+				id as ShortcutId,
+				pressed,
+				latest.current,
+				me.current,
+				canClip.current,
+			),
 		).then((off) => {
 			if (alive) unlisten = off;
 			else off();
@@ -113,6 +124,7 @@ export function handleShortcut(
 	pressed: boolean,
 	voice: Voice,
 	userId: string | null = null,
+	canClip = false,
 ): void {
 	if (id === "ptt") {
 		setPushToTalkHeld(pressed);
@@ -138,6 +150,9 @@ export function handleShortcut(
 			void takeScreenshot(voice.room, voice.screenShare).then((taken) => {
 				if (taken) playRoomSound("screenshot", { gap: false });
 			});
+			return;
+		case "clip":
+			void takeClip(voice.room, voice.screenShare, canClip);
 			return;
 		case "overlay":
 			void overlayToggle().catch(() => {});

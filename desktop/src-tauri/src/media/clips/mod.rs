@@ -25,9 +25,6 @@ use crate::media::encoded::{PacketSink, VideoPacket};
 use crate::media::sources::SourceRef;
 use crate::media::{platform, AudioSink, SinkStatus};
 
-/// As durações que dá para pedir, em segundos (decisão 8).
-pub const CHOICES: [u32; 3] = [30, 60, 120];
-
 /// A pasta de todos os buffers: `%TEMP%\ashtar-clipes`.
 fn root() -> PathBuf {
     std::env::temp_dir().join("ashtar-clipes")
