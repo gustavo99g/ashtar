@@ -27,12 +27,32 @@ thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing-appender = "0.2"
-wasapi = "0.27.0"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 base64 = "0.23.1"
+sha2 = "0.11.1"
+# O "Enviar logs" junta os arquivos num .zip (o mesmo `zip` que o `webrtc-sys-build` já baixa).
+zip = { version = "9.4.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+getrandom = "0.4.3"
+tauri-plugin-updater = "2.13"
+tokio = { version = "1", features = ["time", "fs", "io-util"] }
+tauri-plugin-window-state = "2.5.0"
+# Iniciar com o Windows (Configurações › Aplicativo, v0.3.1): a chave fica no registro do usuário.
+tauri-plugin-autostart = "2.7"
+reqwest = { version = "0.13.4", default-features = false, features = ["json", "rustls-no-provider", "stream"] }
+rustls = { version = "0.23.45", default-features = false, features = ["ring", "std"] }
+tauri-plugin-deep-link = "2.6.2"
+# O Baixar do chat (v0.7) lê a resposta em pedaços.
+futures-util = "0.3"
+tauri-plugin-single-instance = { version = "2.5.4", features = ["deep-link"] }
+
+
+# Só no Windows (ADR 0041): a captura, o encoder, o overlay, os atalhos e o resto do que chama o
+# sistema. Nos outros sistemas, cada módulo tem a versão vazia.
+[target.'cfg(windows)'.dependencies]
 # `native-tls` (o SChannel do Windows): sem uma das features de TLS, a 0.10 não abre `wss://`
 # ("TLS support not compiled in"), e o LiveKit Cloud só atende por `wss://`.
 livekit = { version = "0.10.1", features = ["native-tls"] }
+wasapi = "0.27.0"
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
     "Win32_UI_WindowsAndMessaging",
@@ -51,10 +71,6 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_System_Memory",
     "Win32_Security_Credentials"
 ] }
-sha2 = "0.11.1"
-# O "Enviar logs" junta os arquivos num .zip (o mesmo `zip` que o `webrtc-sys-build` já baixa).
-zip = { version = "9.4.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-getrandom = "0.4.3"
 # O WebView2 do Tauri: o mesmo `webview2-com` e `windows` que o `wry` já usa (conferir no Cargo.lock).
 webview2-com = "0.39"
 windows = { version = "0.62", features = [
@@ -82,23 +98,13 @@ windows = { version = "0.62", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
-tauri-plugin-updater = "2.13"
-tokio = { version = "1", features = ["time", "fs", "io-util"] }
-tauri-plugin-window-state = "2.5.0"
-# Iniciar com o Windows (Configurações › Aplicativo, v0.3.1): a chave fica no registro do usuário.
-tauri-plugin-autostart = "2.7"
-reqwest = { version = "0.13.4", default-features = false, features = ["json", "rustls-no-provider", "stream"] }
-rustls = { version = "0.23.45", default-features = false, features = ["ring", "std"] }
-tauri-plugin-deep-link = "2.6.2"
-# O Baixar do chat (v0.7) lê a resposta em pedaços.
-futures-util = "0.3"
-tauri-plugin-single-instance = { version = "2.5.4", features = ["deep-link"] }
-
 
 [dev-dependencies]
+futures-util = "0.3"
+
+[target.'cfg(windows)'.dev-dependencies]
 # Só para o teste de ponta a ponta (`media/share_e2e.rs`): o token do LiveKit local e o assinante.
 livekit-api = { version = "0.10.0", default-features = false, features = ["access-token"] }
-futures-util = "0.3"
 [profile.dev.package.image]
 
 opt-level = 3

@@ -20,13 +20,15 @@ pub mod focus;
 pub mod h264;
 pub mod leveler;
 pub mod platform;
+#[cfg(windows)]
 pub mod publisher;
 pub mod quality;
 pub mod screenshot;
 pub mod share;
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod share_e2e;
 pub mod sources;
+pub mod target;
 pub mod thumbnails;
 pub mod video;
 

@@ -31,13 +31,16 @@ use std::{
 
 use tracing::{debug, info, warn};
 
+#[cfg(windows)]
+use crate::media::publisher::Publisher;
+
 use crate::{
     error::AppError,
     media::{
         audio::{spawn_audio_capture, AudioMode},
         encoded::{Fanout, H264File},
-        publisher::{Publisher, ShareTarget},
         sources::SourceRef,
+        target::ShareTarget,
         video::{self, VideoCommand, VideoConfig, VideoControl, VideoFormat, VideoStats},
         CaptureHandle, EndReason, OnEnd,
     },
@@ -634,10 +637,12 @@ impl Drop for ShareManager {
 // ============================================================================
 
 /// A conexão de verdade: o [`Publisher`] e a captura de áudio de hoje.
+#[cfg(windows)]
 struct NativeLink {
     publisher: Publisher,
 }
 
+#[cfg(windows)]
 impl Link for NativeLink {
     fn start_audio(
         &mut self,
@@ -683,6 +688,7 @@ impl Link for NativeLink {
 }
 
 /// Entra na sala, começa o vídeo e publica a trilha do tipo que o vídeo abriu.
+#[cfg(windows)]
 fn start_native(
     config: VideoConfig,
     target: &ShareTarget,
@@ -726,6 +732,17 @@ fn start_native(
         stats,
         link: Box::new(NativeLink { publisher }),
     })
+}
+
+/// Fora do Windows não há publicador nativo (ADR 0041): a transmissão não começa.
+#[cfg(not(windows))]
+fn start_native(
+    _config: VideoConfig,
+    _target: &ShareTarget,
+    _leveler: bool,
+    _ends: Ends,
+) -> Result<Started, AppError> {
+    Err(AppError::Unsupported("transmissão"))
 }
 
 #[cfg(test)]

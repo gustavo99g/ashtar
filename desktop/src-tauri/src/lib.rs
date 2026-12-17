@@ -7,6 +7,10 @@
 // Todo bloco `unsafe` sem `// SAFETY: ...` vira aviso do clippy. A maior
 // parte do FFI do projeto mora em `media::platform::win32`.
 #![warn(clippy::undocumented_unsafe_blocks)]
+// Fora do Windows (ADR 0041) a captura, o encoder, o overlay e os atalhos ficam na versão vazia:
+// o que só eles usam vira código morto lá, de propósito. O CI do Windows continua pegando o que
+// sobrar de verdade.
+#![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 
 mod activity;
 mod api;
