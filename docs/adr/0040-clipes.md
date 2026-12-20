@@ -48,6 +48,22 @@ dos outros no #clipes) só para o dono.
 - Quem transmite gasta disco (uns 120 MB) e, ao clipar, upload: com upload fraco, o envio e a transmissão dividem a
   banda mesmo com o limite.
 - Quem transmite com uma versão antiga não responde, e o clipe falha em 30 s com o aviso.
-- A transmissão do aparelho (ADR 0038) não tem clipe: o botão não aparece nela.
+- A transmissão do aparelho (ADR 0038) também clipa (emenda abaixo), com um segundo encoder no próprio aparelho:
+  um pouco mais de bateria e de calor no Odin enquanto transmite.
 - O AAC do Media Foundation só é testado no Windows (CI e noite de teste).
 - O GOP de 4 s pode custar nitidez no mesmo bitrate: conferir no M25.
+
+## Emenda (20/12): o aparelho de transmissão grava como o PC
+
+Kid escolheu que o Odin grave os próprios clipes: a regra fica uma só, quem transmite guarda os últimos 2 min e corta.
+
+- **O segundo encoder.** O SDK do LiveKit no Android codifica a tela por dentro e não entrega o H.264. O Transmissor
+  põe um `VideoSink` a mais na trilha da tela: um `EglRenderer` desenha cada quadro na superfície de entrada de um
+  `MediaCodec` H.264, na resolução e no bitrate da qualidade escolhida, com um keyframe a cada 2 s. O áudio do jogo,
+  depois da mistura do `GameAudio`, vai para um AAC. Os GOPs ficam no cache do app (`clipes/`), o AAC na memória.
+- **O pedido.** O clipe ganha `device_id` (migração 0022). O app manda o aparelho quando a tela em foco é a dele
+  (`{dono}:screen-{aparelho}`) e não corta esse clipe; o `clip.requested` ainda chega ao dono, para o aviso.
+- **Sem tempo real.** O aparelho pergunta `GET /api/stream-devices/self/clips` a cada 2 s enquanto está no ar, corta
+  na hora (MediaMuxer) e segue o mesmo caminho do app pelas rotas `self/clips/{id}/upload`, `cover`, `ready` e
+  `fail`. A capa, que o app manda como anexo, o aparelho manda num `POST` próprio (JPEG de até 2 MB), que vira um
+  anexo do dono. Sem resposta em 30 s, o clipe falha com "O aparelho não respondeu".
