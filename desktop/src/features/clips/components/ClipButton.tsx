@@ -22,9 +22,15 @@ type State = "idle" | "sending" | "sent";
  * O Clipar da transmissão em foco (ADR 0040, decisão 8): o botão pede os últimos segundos na
  * duração escolhida, e a setinha troca a duração (30 s, 1 min, 2 min) e já clipa. Só aparece para
  * quem tem "Clipar transmissões". O "Clipe pedido" fica no próprio botão: um aviso fora do bloco
- * não apareceria em tela cheia.
+ * não apareceria em tela cheia. Na tela de um aparelho (`deviceId`), o pedido vai para ele.
  */
-export function ClipButton({ streamerId }: { streamerId: string }) {
+export function ClipButton({
+	streamerId,
+	deviceId,
+}: {
+	streamerId: string;
+	deviceId?: string;
+}) {
 	const allowed = useOptionalMe()?.can_create_clips ?? false;
 	const seconds = useSettingsStore((state) => state.clipSeconds);
 	const setSeconds = useSettingsStore((state) => state.setClipSeconds);
@@ -40,7 +46,7 @@ export function ClipButton({ streamerId }: { streamerId: string }) {
 
 	const clip = async (length: ClipSeconds) => {
 		setState("sending");
-		const ok = await requestClip(streamerId, length);
+		const ok = await requestClip(streamerId, length, undefined, deviceId);
 		setState(ok ? "sent" : "idle");
 	};
 

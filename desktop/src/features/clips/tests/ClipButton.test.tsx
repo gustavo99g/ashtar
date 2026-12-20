@@ -34,8 +34,15 @@ describe("ClipButton", () => {
 		allow(true);
 		render(<ClipButton streamerId="bia" />);
 		fireEvent.click(screen.getByRole("button", { name: "Clipar os últimos 1 min" }));
-		expect(requestClip).toHaveBeenCalledWith("bia", 60);
+		expect(requestClip).toHaveBeenCalledWith("bia", 60, undefined, undefined);
 		expect(await screen.findByRole("status")).toHaveTextContent("Clipe pedido");
+	});
+
+	it("na tela do aparelho, o pedido leva o aparelho", () => {
+		allow(true);
+		render(<ClipButton streamerId="bia" deviceId="odin" />);
+		fireEvent.click(screen.getByRole("button", { name: "Clipar os últimos 1 min" }));
+		expect(requestClip).toHaveBeenCalledWith("bia", 60, undefined, "odin");
 	});
 
 	it("a recusa não mostra o pedido", async () => {

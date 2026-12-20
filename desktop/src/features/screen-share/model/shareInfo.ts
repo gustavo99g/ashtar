@@ -124,6 +124,13 @@ export function isDeviceShareKey(key: string): boolean {
 	return isScreenIdentity(key);
 }
 
+/** O id do aparelho de uma chave de aparelho (`{id}:screen-{aparelho}`), ou `null`. */
+export function deviceOfShareKey(key: string): string | null {
+	const marker = `${SCREEN_SUFFIX}-`;
+	if (!isDeviceShareKey(key) || !key.includes(marker)) return null;
+	return key.slice(key.indexOf(marker) + marker.length);
+}
+
 /** A identidade da conexão de uma transmissão, pela chave dela. */
 export function screenIdentityOf(key: string): string {
 	return isDeviceShareKey(key) ? key : `${key}${SCREEN_SUFFIX}`;

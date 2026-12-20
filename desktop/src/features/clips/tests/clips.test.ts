@@ -49,6 +49,7 @@ function clip(patch: Partial<Clip> = {}): Clip {
 		status: "requested",
 		reason: null,
 		message_id: null,
+		device_id: null,
 		requested_at: 0,
 		...patch,
 	};
@@ -124,6 +125,16 @@ describe("pedir o clipe", () => {
 		expect(toast.add).toHaveBeenCalledWith(
 			expect.objectContaining({ title: "Clipando 1 min de Bia" }),
 		);
+	});
+
+	it("na tela de um aparelho, manda o aparelho", async () => {
+		vi.mocked(createClip).mockResolvedValue(clip({ device_id: "odin" }));
+		expect(await requestClip("bia", 30, undefined, "odin")).toBe(true);
+		expect(createClip).toHaveBeenCalledWith({
+			streamer_id: "bia",
+			seconds: 30,
+			device_id: "odin",
+		});
 	});
 
 	it("uma recusa vira o aviso", async () => {
@@ -207,6 +218,19 @@ describe("os eventos dos clipes", () => {
 	it("quem transmite corta e fica sabendo quem clipou", async () => {
 		handleClipsRealtime({ type: "clip.requested", clip: clip() }, queryClient("bia"));
 		await vi.waitFor(() => expect(finishClip).toHaveBeenCalled());
+		expect(toast.add).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "Ana Clara clipou sua transmissão" }),
+		);
+	});
+
+	it("o clipe da tela do aparelho o app não corta, mas avisa", async () => {
+		handleClipsRealtime(
+			{ type: "clip.requested", clip: clip({ device_id: "odin" }) },
+			queryClient("bia"),
+		);
+		await Promise.resolve();
+		expect(startClipUpload).not.toHaveBeenCalled();
+		expect(clipCut).not.toHaveBeenCalled();
 		expect(toast.add).toHaveBeenCalledWith(
 			expect.objectContaining({ title: "Ana Clara clipou sua transmissão" }),
 		);

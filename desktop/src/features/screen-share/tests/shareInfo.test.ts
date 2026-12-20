@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	compareShares,
 	decodeShareQuality,
+	deviceOfShareKey,
 	encodeShareQuality,
 	isDeviceShareKey,
 	isScreenIdentity,
@@ -110,6 +111,9 @@ describe("tela do computador e de um aparelho (ADR 0038)", () => {
 		expect(isDeviceShareKey("kid")).toBe(false);
 		expect(screenIdentityOf("kid")).toBe("kid:screen");
 		expect(screenIdentityOf("kid:screen-odin")).toBe("kid:screen-odin");
+		expect(deviceOfShareKey("kid:screen-0a1b2c")).toBe("0a1b2c");
+		expect(deviceOfShareKey("kid")).toBeNull();
+		expect(deviceOfShareKey("kid:screen")).toBeNull();
 	});
 
 	it("lê o nome do aparelho dos metadados", () => {

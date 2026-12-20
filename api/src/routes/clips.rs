@@ -9,12 +9,13 @@ use serde::Deserialize;
 use tokio_util::io::ReaderStream;
 use ts_rs::TS;
 
-use super::auth::CurrentUser;
+use super::auth::{CurrentStreamDevice, CurrentUser};
 use super::extract::ApiJson;
 use crate::AppState;
 use crate::clips::{self, Clip, ClipReady, ClipStorage, ClipUpload};
 use crate::db::now;
 use crate::error::ApiError;
+use crate::files::{self, FileKind, FileView, NewFile};
 use crate::identity::users;
 use crate::realtime::ServerEvent;
 
@@ -23,6 +24,10 @@ use crate::realtime::ServerEvent;
 pub struct CreateClipRequest {
     /// De quem é a transmissão (o próprio id, para clipar a própria).
     pub streamer_id: String,
+    /// A tela de um aparelho dessa pessoa (ADR 0038), em vez da do computador.
+    #[serde(default)]
+    #[ts(optional)]
+    pub device_id: Option<String>,
     #[ts(type = "number")]
     pub seconds: i64,
 }
@@ -88,6 +93,7 @@ pub async fn create(
         clips::Request {
             actor: &user,
             streamer_id: &request.streamer_id,
+            device_id: request.device_id.as_deref(),
             seconds: request.seconds,
             space: state.clips_space,
             now: now(),
@@ -141,13 +147,23 @@ pub async fn ready(
     Path(id): Path<String>,
     ApiJson(ready): ApiJson<ClipReady>,
 ) -> Result<Json<Clip>, ApiError> {
-    let storage = storage(&state)?;
+    finish_and_publish(&state, &user, &id, ready).await
+}
+
+/// O fim do [`ready`], do app e do aparelho: grava, publica a mensagem e avisa.
+async fn finish_and_publish(
+    state: &AppState,
+    user: &crate::identity::User,
+    id: &str,
+    ready: ClipReady,
+) -> Result<Json<Clip>, ApiError> {
+    let storage = storage(state)?;
     let result = clips::finish(
         &state.db,
         storage,
         &state.send_limiter,
-        &user,
-        &id,
+        user,
+        id,
         ready,
         now(),
     )
@@ -156,11 +172,11 @@ pub async fn ready(
         Ok(finished) => finished,
         Err(error) => {
             // A falha que já virou `failed` vai para quem clipou também.
-            if let Ok(Some(clip)) = clips::find(&state.db, &id).await
+            if let Ok(Some(clip)) = clips::find(&state.db, id).await
                 && clip.streamer_id == user.id
                 && clip.status == clips::ClipStatus::Failed
             {
-                notify(&state, &clip);
+                notify(state, &clip);
             }
             return Err(error);
         }
@@ -168,8 +184,8 @@ pub async fn ready(
     let event = ServerEvent::MessageCreated {
         message: finished.message,
     };
-    super::messages::publish(&state, &finished.channel, &event).await?;
-    notify(&state, &finished.clip);
+    super::messages::publish(state, &finished.channel, &event).await?;
+    notify(state, &finished.clip);
     Ok(Json(finished.clip))
 }
 
@@ -181,6 +197,138 @@ pub async fn fail(
     ApiJson(request): ApiJson<FailClipRequest>,
 ) -> Result<Json<Clip>, ApiError> {
     let clip = clips::fail(&state.db, &user, &id, &request.reason, now()).await?;
+    notify(&state, &clip);
+    Ok(Json(clip))
+}
+
+// ============================================================================
+// O aparelho de transmissão (ADR 0038): o Transmissor grava os últimos minutos como o PC
+// ============================================================================
+
+/// `GET /api/stream-devices/self/clips`: os pedidos que esperam o aparelho. O Transmissor pergunta
+/// a cada poucos segundos enquanto está no ar.
+pub async fn device_pending(
+    State(state): State<AppState>,
+    current: CurrentStreamDevice,
+) -> Result<Json<Vec<Clip>>, ApiError> {
+    storage(&state)?;
+    Ok(Json(
+        clips::pending_for_device(&state.db, &current.owner, &current.device.id).await?,
+    ))
+}
+
+/// `POST /api/stream-devices/self/clips/{id}/upload`: o link de envio, como o do app.
+pub async fn device_upload(
+    State(state): State<AppState>,
+    current: CurrentStreamDevice,
+    Path(id): Path<String>,
+) -> Result<Json<ClipUpload>, ApiError> {
+    let storage = storage(&state)?;
+    clips::device_clip(&state.db, &current.owner, &current.device.id, &id).await?;
+    let upload = clips::start_upload(&state.db, storage, &current.owner, &id, now()).await?;
+    notify(&state, &upload.clip);
+    Ok(Json(upload))
+}
+
+/// A maior capa que o aparelho manda.
+const COVER_MAX_BYTES: u64 = 2 * 1024 * 1024;
+
+#[derive(Debug, Deserialize)]
+pub struct CoverQuery {
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+}
+
+/// `POST /api/stream-devices/self/clips/{id}/cover`: a capa do clipe (um JPEG no corpo), que o app
+/// envia como um anexo comum e o aparelho não tem como. Vira um anexo do dono, para o `ready`.
+pub async fn device_cover(
+    State(state): State<AppState>,
+    current: CurrentStreamDevice,
+    Path(id): Path<String>,
+    query: Result<axum::extract::Query<CoverQuery>, axum::extract::rejection::QueryRejection>,
+    body: Body,
+) -> Result<(StatusCode, Json<FileView>), ApiError> {
+    use futures_util::StreamExt;
+
+    storage(&state)?;
+    let clip = clips::device_clip(&state.db, &current.owner, &current.device.id, &id).await?;
+    if clip.status != clips::ClipStatus::Uploading {
+        return Err(ApiError::Conflict(
+            "Esse clipe não espera mais o envio.".into(),
+        ));
+    }
+    let dimension = |value: Option<i64>| value.filter(|v| (1..=8192).contains(v));
+    let (width, height) = match query {
+        Ok(axum::extract::Query(q)) => (dimension(q.width), dimension(q.height)),
+        Err(_) => (None, None),
+    };
+
+    let file_id = uuid::Uuid::now_v7().to_string();
+    let mut upload = state.files.put(&file_id).await?;
+    let mut head: Vec<u8> = Vec::with_capacity(16);
+    let mut size = 0u64;
+    let mut stream = body.into_data_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| ApiError::InvalidRequest("O envio parou no meio.".into()))?;
+        size += chunk.len() as u64;
+        if size > COVER_MAX_BYTES {
+            return Err(ApiError::FileTooLarge("2 MB"));
+        }
+        if head.len() < 16 {
+            let take = (16 - head.len()).min(chunk.len());
+            head.extend_from_slice(&chunk[..take]);
+        }
+        upload.write(&chunk).await?;
+    }
+    if size == 0 || !files::signature_matches("image/jpeg", &head) {
+        return Err(ApiError::InvalidRequest(
+            "A capa precisa ser um JPEG.".into(),
+        ));
+    }
+    upload.finish().await?;
+    let record = NewFile {
+        id: file_id.clone(),
+        uploader_id: current.owner.id.clone(),
+        kind: FileKind::Attachment,
+        name: "capa-do-clipe.jpg".into(),
+        mime: "image/jpeg".into(),
+        size: size as i64,
+        width,
+        height,
+        duration_ms: None,
+        thumbnail_id: None,
+        created_at: now(),
+    };
+    if let Err(error) = files::insert(&state.db, &record).await {
+        let _ = state.files.delete(&file_id).await;
+        return Err(error);
+    }
+    let saved = files::find(&state.db, &file_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("Esse arquivo não existe.".into()))?;
+    Ok((StatusCode::CREATED, Json(saved.view())))
+}
+
+/// `POST /api/stream-devices/self/clips/{id}/ready`: o MP4 do aparelho chegou.
+pub async fn device_ready(
+    State(state): State<AppState>,
+    current: CurrentStreamDevice,
+    Path(id): Path<String>,
+    ApiJson(ready): ApiJson<ClipReady>,
+) -> Result<Json<Clip>, ApiError> {
+    clips::device_clip(&state.db, &current.owner, &current.device.id, &id).await?;
+    finish_and_publish(&state, &current.owner, &id, ready).await
+}
+
+/// `POST /api/stream-devices/self/clips/{id}/fail`: o aparelho não conseguiu.
+pub async fn device_fail(
+    State(state): State<AppState>,
+    current: CurrentStreamDevice,
+    Path(id): Path<String>,
+    ApiJson(request): ApiJson<FailClipRequest>,
+) -> Result<Json<Clip>, ApiError> {
+    clips::device_clip(&state.db, &current.owner, &current.device.id, &id).await?;
+    let clip = clips::fail(&state.db, &current.owner, &id, &request.reason, now()).await?;
     notify(&state, &clip);
     Ok(Json(clip))
 }

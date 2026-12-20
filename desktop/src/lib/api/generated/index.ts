@@ -167,7 +167,12 @@ export type Clip = { id: string, clipper_id: string, streamer_id: string, second
 /**
  * A mensagem no #clipes, quando pronto.
  */
-message_id: string | null, requested_at: number, };
+message_id: string | null, 
+/**
+ * O aparelho de transmissão (ADR 0038) cuja tela foi clipada; `null` é a tela do computador
+ * de quem transmite. O clipe de um aparelho é ele quem corta e envia, não o app.
+ */
+device_id: string | null, requested_at: number, };
 
 /**
  * O que quem transmite manda ao terminar o envio: as medidas do vídeo (a API não decodifica) e a
@@ -226,7 +231,11 @@ export type CreateClipRequest = {
 /**
  * De quem é a transmissão (o próprio id, para clipar a própria).
  */
-streamer_id: string, seconds: number, };
+streamer_id: string, 
+/**
+ * A tela de um aparelho dessa pessoa (ADR 0038), em vez da do computador.
+ */
+device_id?: string, seconds: number, };
 
 export type CreateEmojiRequest = { name: string, 
 /**

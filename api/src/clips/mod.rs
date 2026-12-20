@@ -80,6 +80,9 @@ pub struct Clip {
     pub reason: Option<String>,
     /// A mensagem no #clipes, quando pronto.
     pub message_id: Option<String>,
+    /// O aparelho de transmissão (ADR 0038) cuja tela foi clipada; `null` é a tela do computador
+    /// de quem transmite. O clipe de um aparelho é ele quem corta e envia, não o app.
+    pub device_id: Option<String>,
     #[ts(type = "number")]
     pub requested_at: i64,
 }
@@ -104,7 +107,7 @@ macro_rules! select_clip {
     ($tail:literal) => {
         concat!(
             "SELECT id, clipper_id, streamer_id, seconds, status, reason, message_id, ",
-            "requested_at, object_key FROM clips ",
+            "device_id, requested_at, object_key FROM clips ",
             $tail
         )
     };
@@ -196,6 +199,8 @@ async fn clips_channel(db: &SqlitePool, user: &User) -> Result<Readable, ApiErro
 pub struct Request<'a> {
     pub actor: &'a User,
     pub streamer_id: &'a str,
+    /// A tela de um aparelho de `streamer_id`, em vez da do computador.
+    pub device_id: Option<&'a str>,
     pub seconds: i64,
     /// O teto do espaço ([`space_from_env`]).
     pub space: u64,
@@ -208,6 +213,7 @@ pub async fn request(db: &SqlitePool, hub: &Hub, request: Request<'_>) -> Result
     let Request {
         actor,
         streamer_id,
+        device_id,
         seconds,
         space,
         now,
@@ -222,6 +228,20 @@ pub async fn request(db: &SqlitePool, hub: &Hub, request: Request<'_>) -> Result
         .await?
         .filter(User::is_active)
         .ok_or_else(|| ApiError::NotFound("Essa pessoa não está no grupo.".into()))?;
+    if let Some(device_id) = device_id {
+        let paired: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM stream_devices WHERE id = ? AND user_id = ?)",
+        )
+        .bind(device_id)
+        .bind(&streamer.id)
+        .fetch_one(db)
+        .await?;
+        if !paired {
+            return Err(ApiError::NotFound(
+                "Esse aparelho não transmite mais por essa pessoa.".into(),
+            ));
+        }
+    }
     let room = if streamer.id == actor.id {
         place_of(db, hub, &actor.id).await?.unwrap_or_default()
     } else {
@@ -265,13 +285,14 @@ pub async fn request(db: &SqlitePool, hub: &Hub, request: Request<'_>) -> Result
 
     let id = Uuid::now_v7().to_string();
     sqlx::query(
-        "INSERT INTO clips (id, clipper_id, streamer_id, room, seconds, status, requested_at,
-                            updated_at)
-         VALUES (?, ?, ?, ?, ?, 'requested', ?, ?)",
+        "INSERT INTO clips (id, clipper_id, streamer_id, device_id, room, seconds, status,
+                            requested_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'requested', ?, ?)",
     )
     .bind(&id)
     .bind(&actor.id)
     .bind(&streamer.id)
+    .bind(device_id)
     .bind(&room)
     .bind(seconds)
     .bind(now)
@@ -286,6 +307,36 @@ async fn streamer_row(db: &SqlitePool, actor: &User, id: &str) -> Result<ClipRow
     find_row(db, id)
         .await?
         .filter(|row| row.clip.streamer_id == actor.id)
+        .ok_or_else(not_found)
+}
+
+/// Os pedidos que esperam o aparelho `device_id` de `owner` começar a enviar, do mais antigo ao
+/// mais novo: o Transmissor pergunta enquanto está no ar (ele não tem o tempo real do app).
+pub async fn pending_for_device(
+    db: &SqlitePool,
+    owner: &User,
+    device_id: &str,
+) -> Result<Vec<Clip>, ApiError> {
+    let rows: Vec<ClipRow> = sqlx::query_as(select_clip!(
+        "WHERE streamer_id = ? AND device_id = ? AND status = 'requested' ORDER BY requested_at, id"
+    ))
+    .bind(&owner.id)
+    .bind(device_id)
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().map(|row| row.clip).collect())
+}
+
+/// O clipe `id`, se for da tela do aparelho `device_id` de `owner`; de outra tela, `NotFound`.
+pub async fn device_clip(
+    db: &SqlitePool,
+    owner: &User,
+    device_id: &str,
+    id: &str,
+) -> Result<Clip, ApiError> {
+    find(db, id)
+        .await?
+        .filter(|clip| clip.streamer_id == owner.id && clip.device_id.as_deref() == Some(device_id))
         .ok_or_else(not_found)
 }
 
@@ -538,6 +589,9 @@ pub async fn expire(db: &SqlitePool, now: i64) -> Result<Vec<Clip>, ApiError> {
     let mut expired = Vec::new();
     for row in late {
         let reason = match row.clip.status {
+            ClipStatus::Requested if row.clip.device_id.is_some() => {
+                "O aparelho não respondeu. O Transmissor precisa estar numa versão que clipa."
+            }
             ClipStatus::Requested => {
                 "A transmissão não respondeu. Quem transmite precisa estar numa versão que clipa \
                  e com a placa de vídeo codificando."

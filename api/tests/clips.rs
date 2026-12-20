@@ -610,3 +610,185 @@ async fn em_desenvolvimento_o_clipe_fica_numa_pasta() {
     assert_eq!(&bytes[..], b"mp4");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Pareia um aparelho de Kid (ADR 0038): devolve o id e a sessão dele.
+async fn paired_device(ctx: &Ctx) -> (String, String) {
+    let (status, body) = call(
+        ctx,
+        "POST",
+        "/api/stream-devices/pair-code",
+        &ctx.owner_token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let code = body["code"].as_str().unwrap().to_owned();
+    let (status, _, bytes) = send(
+        ctx,
+        "POST",
+        "/api/stream-devices/pair",
+        None,
+        Some("application/json"),
+        Body::from(json!({ "code": code, "name": "Odin 3" }).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let paired: Value = serde_json::from_slice(&bytes).unwrap();
+    (
+        paired["device"]["id"].as_str().unwrap().to_owned(),
+        paired["token"].as_str().unwrap().to_owned(),
+    )
+}
+
+const JPEG: &[u8] = b"\xff\xd8\xff\xe0\x00\x10JFIF-resto-da-imagem";
+
+#[tokio::test]
+async fn o_aparelho_corta_e_envia_o_clipe_da_tela_dele() {
+    let ctx = setup().await;
+    let (ana, ana_id) = in_room(&ctx).await;
+    let (device, odin) = paired_device(&ctx).await;
+    let pending = "/api/stream-devices/self/clips";
+
+    // Um aparelho que não é de Kid não serve.
+    let (status, _) = call(
+        &ctx,
+        "POST",
+        "/api/clips",
+        &ana,
+        Some(json!({ "streamer_id": ctx.owner.id, "device_id": "outro", "seconds": 30 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, clip) = call(
+        &ctx,
+        "POST",
+        "/api/clips",
+        &ana,
+        Some(json!({ "streamer_id": ctx.owner.id, "device_id": device, "seconds": 30 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{clip}");
+    assert_eq!(clip["device_id"], device.as_str());
+    let id = clip["id"].as_str().unwrap().to_owned();
+
+    // O aparelho acha o pedido; a sessão do app não entra nas rotas dele.
+    let (status, list) = call(&ctx, "GET", pending, &odin, None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list[0]["id"], id.as_str());
+    let (status, _) = call(&ctx, "GET", pending, &ctx.owner_token, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, upload) = call(&ctx, "POST", &format!("{pending}/{id}/upload"), &odin, None).await;
+    assert_eq!(status, StatusCode::OK, "{upload}");
+    assert_eq!(upload["clip"]["status"], "uploading");
+    let (_, list) = call(&ctx, "GET", pending, &odin, None).await;
+    assert!(list.as_array().unwrap().is_empty());
+    storage(&ctx).put_for_test(&format!("clips/{id}.mp4"), 3_000_000);
+
+    // A capa: só JPEG.
+    let (status, _, _) = send(
+        &ctx,
+        "POST",
+        &format!("{pending}/{id}/cover?width=640&height=360"),
+        Some(&odin),
+        Some("image/jpeg"),
+        Body::from(PNG.to_vec()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _, bytes) = send(
+        &ctx,
+        "POST",
+        &format!("{pending}/{id}/cover?width=640&height=360"),
+        Some(&odin),
+        Some("image/jpeg"),
+        Body::from(JPEG.to_vec()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let cover: Value = serde_json::from_slice(&bytes).unwrap();
+
+    let (status, ready) = call(
+        &ctx,
+        "POST",
+        &format!("{pending}/{id}/ready"),
+        &odin,
+        Some(json!({ "width": 1920, "height": 1080, "duration_ms": 30_000, "thumbnail": cover["id"] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ready}");
+    assert_eq!(ready["status"], "ready");
+
+    // A mensagem é de quem clipou, com o vídeo e a capa.
+    let (_, page) = call(&ctx, "GET", "/api/channels/clipes/messages", &ana, None).await;
+    let message = &page["messages"][0];
+    assert_eq!(message["author"]["id"], ana_id.as_str());
+    assert_eq!(message["attachments"][0]["kind"], "clip");
+    assert_eq!(message["attachments"][0]["thumbnail_id"], cover["id"]);
+}
+
+#[tokio::test]
+async fn o_aparelho_so_mexe_nos_clipes_da_tela_dele() {
+    let ctx = setup().await;
+    let (ana, _) = in_room(&ctx).await;
+    let (_, odin) = paired_device(&ctx).await;
+
+    // O clipe da tela do computador de Kid não é do aparelho.
+    let (status, clip) = request(&ctx, &ana, &ctx.owner.id, 30).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = clip["id"].as_str().unwrap().to_owned();
+    let base = "/api/stream-devices/self/clips";
+    let (_, list) = call(&ctx, "GET", base, &odin, None).await;
+    assert!(list.as_array().unwrap().is_empty());
+    let (status, _) = call(&ctx, "POST", &format!("{base}/{id}/upload"), &odin, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(
+        &ctx,
+        "POST",
+        &format!("{base}/{id}/fail"),
+        &odin,
+        Some(json!({ "reason": "x" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn o_aparelho_conta_o_que_deu_errado_e_o_silencio_vence() {
+    let ctx = setup().await;
+    let (ana, _) = in_room(&ctx).await;
+    let (device, odin) = paired_device(&ctx).await;
+    let body = json!({ "streamer_id": ctx.owner.id, "device_id": device, "seconds": 30 });
+
+    let (_, clip) = call(&ctx, "POST", "/api/clips", &ana, Some(body.clone())).await;
+    let id = clip["id"].as_str().unwrap().to_owned();
+    let (status, failed) = call(
+        &ctx,
+        "POST",
+        &format!("/api/stream-devices/self/clips/{id}/fail"),
+        &odin,
+        Some(json!({ "reason": "A transmissão acabou de começar." })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(failed["status"], "failed");
+    assert_eq!(failed["reason"], "A transmissão acabou de começar.");
+
+    // Sem resposta do aparelho, o motivo fala do Transmissor.
+    let (_, clip) = call(&ctx, "POST", "/api/clips", &ana, Some(body)).await;
+    let id = clip["id"].as_str().unwrap().to_owned();
+    let expired = api::clips::expire(&ctx.db, now() + api::clips::ANSWER_SECS + 1)
+        .await
+        .unwrap();
+    assert_eq!(expired.len(), 1);
+    assert_eq!(expired[0].id, id);
+    assert!(
+        expired[0]
+            .reason
+            .as_deref()
+            .unwrap()
+            .contains("Transmissor")
+    );
+}

@@ -36,7 +36,8 @@ export function handleClipsRealtime(
 			const { clip } = event;
 			const me = myId(queryClient);
 			if (me !== null && clip.streamer_id !== me) return;
-			void produceClip(clip);
+			// A tela de um aparelho (o Odin) quem corta e envia é o Transmissor.
+			if (clip.device_id === null) void produceClip(clip);
 			if (clip.clipper_id !== clip.streamer_id) {
 				toast.add({
 					title: `${nameOf(queryClient, clip.clipper_id)} clipou sua transmissão`,

@@ -432,6 +432,27 @@ pub fn app(state: AppState, policy: Arc<ClientPolicy>) -> Router {
             "/api/stream-devices/self/screen-token",
             post(routes::stream_devices::screen_token),
         )
+        // Os clipes da tela do aparelho (ADR 0040): ele pergunta, corta e envia como o app.
+        .route(
+            "/api/stream-devices/self/clips",
+            get(routes::clips::device_pending),
+        )
+        .route(
+            "/api/stream-devices/self/clips/{id}/upload",
+            post(routes::clips::device_upload),
+        )
+        .route(
+            "/api/stream-devices/self/clips/{id}/cover",
+            post(routes::clips::device_cover),
+        )
+        .route(
+            "/api/stream-devices/self/clips/{id}/ready",
+            post(routes::clips::device_ready),
+        )
+        .route(
+            "/api/stream-devices/self/clips/{id}/fail",
+            post(routes::clips::device_fail),
+        )
         // Os clipes numa pasta, em desenvolvimento: o link leva o token, e o PUT vem do Rust.
         .route(
             "/api/clips/local/{token}",

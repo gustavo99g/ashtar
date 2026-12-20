@@ -1,11 +1,15 @@
 /**
  * O clipe pelo atalho global (ADR 0040): a mesma transmissão que o print pega (`screenshot.ts`), a
- * em foco, a assistida ou a própria. Sem nenhuma, numa transmissão de aparelho (que não tem o
- * buffer) ou sem a permissão, o atalho não faz nada.
+ * em foco, a assistida ou a própria. Na tela de um aparelho (o Odin), o pedido vai para ele. Sem
+ * nenhuma ou sem a permissão, o atalho não faz nada.
  */
 import type { Room } from "livekit-client";
 import { requestClip } from "@/features/clips";
-import { isDeviceShareKey, type ScreenShareController } from "@/features/screen-share";
+import {
+	deviceOfShareKey,
+	type ScreenShareController,
+	shareOwner,
+} from "@/features/screen-share";
 import { useSettingsStore } from "@/features/settings";
 import { personName, screenshotTarget } from "./screenshot";
 import { useRoomView } from "./stores/roomViewStore";
@@ -28,10 +32,11 @@ export async function takeClip(
 	if (target.kind === "own") {
 		return requestClip(me, seconds, "da sua transmissão");
 	}
-	if (isDeviceShareKey(target.ownerId)) return false;
-	return requestClip(
-		target.ownerId,
-		seconds,
-		`de ${personName(room, target.ownerId)}`,
-	);
+	const owner = shareOwner(target.ownerId);
+	const device = deviceOfShareKey(target.ownerId) ?? undefined;
+	const whose =
+		owner === me && device
+			? "da tela do seu aparelho"
+			: `de ${personName(room, owner)}`;
+	return requestClip(owner, seconds, whose, device);
 }
