@@ -17,7 +17,7 @@ android {
         targetSdk = 35
         // Cada run do CI um número maior: o APK novo instala por cima do antigo.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "0.1.0"
+        versionName = "0.2.0"
         buildConfigField("String", "DEFAULT_API_URL", "\"${ashtarApiUrl.replace("\"", "")}\"")
     }
 
