@@ -266,6 +266,10 @@ R2 tem 10 GB somando o backup: confira no painel quanto o backup já ocupa antes
 recusa o clipe novo e avisa o dono no app (uma vez por dia); apagar a mensagem do clipe no #clipes libera o espaço
 na limpeza de hora em hora.
 
+Os rascunhos (os 2 min que chegam para o editor de quem clipou) ficam no disco da VPS, em `clip-drafts/` ao lado do
+banco, fora do backup: até 5 de até 250 MB por pessoa, por no máximo 24 horas. Publicado ou descartado, o rascunho sai
+na hora; vencido, sai na limpeza.
+
 ## Manutenção
 
 * **Atualizar a API:** rode o workflow e, na VPS, `docker compose pull api && docker compose up -d api`. Quem

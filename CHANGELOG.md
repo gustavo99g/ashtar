@@ -2,10 +2,11 @@
 
 ## 1.1.0
 
-- Clipes: assistindo uma transmissão em foco, aperte Clipar e os últimos segundos dela viram um vídeo no novo canal #clipes, com o seu nome e o de quem transmitia. A setinha do botão escolhe 30 segundos, 1 minuto ou 2 minutos.
-- Ctrl + Shift + K clipa de qualquer janela a transmissão em foco, a que você assiste ou a sua. Dá para trocar o atalho em Configurações › Atalhos.
-- Quem transmite recebe um aviso quando alguém clipa, e quem clipou fica sabendo quando o clipe fica pronto ou por que não saiu.
-- A transmissão do Odin também clipa: o Transmissor guarda os últimos 2 minutos e envia o clipe sozinho. Atualize o Transmissor no aparelho.
+- Clipes: assistindo uma transmissão em foco, aperte Clipar e os últimos 2 minutos dela abrem no editor de clipes. Arraste as alças douradas para escolher o trecho exato, dê um título se quiser e publique: o clipe vai para o novo canal #clipes, com o seu nome e o de quem transmitia.
+- Enquanto os 2 minutos chegam, o editor mostra o progresso, e você já pode escrever o título. Fechar guarda o clipe em Rascunhos, no topo do #clipes; o rascunho é só seu e some em 24 horas se não for publicado.
+- Ctrl + Shift + K clipa de qualquer janela a transmissão em foco, a que você assiste ou a sua. O clipe vai para Rascunhos e um aviso abre o editor. Dá para trocar o atalho em Configurações › Atalhos.
+- Quem transmite recebe um aviso quando alguém clipa, e quem clipou fica sabendo quando o clipe está pronto para editar ou por que não saiu.
+- A transmissão do Odin também clipa: o Transmissor guarda os últimos 2 minutos e envia o rascunho sozinho. Atualize o Transmissor no aparelho.
 - No #clipes, o clipe toca como qualquer vídeo do chat: responda, reaja, fixe, encaminhe e baixe.
 - O Ashtar começou a funcionar no Linux, por enquanto só com o chat: a voz e a transmissão ainda não funcionam lá.
 
