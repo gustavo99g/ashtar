@@ -50,3 +50,4 @@ dist-ssr
 /api/files/
 # Os clipes da API em desenvolvimento, sem o R2 (ADR 0040).
 clips-dev/
+clip-drafts/

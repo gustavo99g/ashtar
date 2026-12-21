@@ -5,7 +5,7 @@ use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokio_util::io::ReaderStream;
 use ts_rs::TS;
 
@@ -41,6 +41,12 @@ pub struct FailClipRequest {
 
 fn storage(state: &AppState) -> Result<&ClipStorage, ApiError> {
     state.clips.as_deref().ok_or(ApiError::ClipsOff)
+}
+
+/// A pasta dos rascunhos (no servidor, nunca no R2). Sem ela, os clipes ficam desligados.
+fn drafts(state: &AppState) -> Result<&ClipStorage, ApiError> {
+    storage(state)?;
+    state.clip_drafts.as_deref().ok_or(ApiError::ClipsOff)
 }
 
 /// Manda o `clip.updated` para quem clipou e para quem transmite.
@@ -134,42 +140,36 @@ pub async fn upload(
     CurrentUser(user): CurrentUser,
     Path(id): Path<String>,
 ) -> Result<Json<ClipUpload>, ApiError> {
-    let storage = storage(&state)?;
-    let upload = clips::start_upload(&state.db, storage, &user, &id, now()).await?;
+    let drafts = drafts(&state)?;
+    let upload = clips::start_upload(&state.db, drafts, &user, &id, now()).await?;
     notify(&state, &upload.clip);
     Ok(Json(upload))
 }
 
-/// `POST /api/clips/{id}/ready`: o MP4 chegou; a mensagem vai para o #clipes.
+/// `POST /api/clips/{id}/ready`: o rascunho chegou à pasta do servidor; quem clipou recebe o
+/// `clip.updated` com o `draft` e abre o editor.
 pub async fn ready(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
     Path(id): Path<String>,
     ApiJson(ready): ApiJson<ClipReady>,
 ) -> Result<Json<Clip>, ApiError> {
-    finish_and_publish(&state, &user, &id, ready).await
+    draft_arrived(&state, &user, &id, ready).await
 }
 
-/// O fim do [`ready`], do app e do aparelho: grava, publica a mensagem e avisa.
-async fn finish_and_publish(
+/// O fim do envio do rascunho, do app e do aparelho.
+async fn draft_arrived(
     state: &AppState,
     user: &crate::identity::User,
     id: &str,
     ready: ClipReady,
 ) -> Result<Json<Clip>, ApiError> {
-    let storage = storage(state)?;
-    let result = clips::finish(
-        &state.db,
-        storage,
-        &state.send_limiter,
-        user,
-        id,
-        ready,
-        now(),
-    )
-    .await;
-    let finished = match result {
-        Ok(finished) => finished,
+    let drafts = drafts(state)?;
+    match clips::draft_ready(&state.db, drafts, user, id, ready, now()).await {
+        Ok(clip) => {
+            notify(state, &clip);
+            Ok(Json(clip))
+        }
         Err(error) => {
             // A falha que já virou `failed` vai para quem clipou também.
             if let Ok(Some(clip)) = clips::find(&state.db, id).await
@@ -178,15 +178,93 @@ async fn finish_and_publish(
             {
                 notify(state, &clip);
             }
-            return Err(error);
+            Err(error)
         }
-    };
+    }
+}
+
+/// `GET /api/clips/drafts`: os clipes de quem pede que ainda estão chegando ou esperam o editor.
+pub async fn my_drafts(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<Vec<Clip>>, ApiError> {
+    drafts(&state)?;
+    Ok(Json(clips::drafts_of(&state.db, &user).await?))
+}
+
+/// O link do rascunho, para o editor.
+#[derive(Debug, Serialize, TS)]
+#[ts(export, export_to = "index.ts")]
+pub struct ClipDraftLink {
+    pub url: String,
+}
+
+/// `GET /api/clips/{id}/draft`: o link do rascunho (vale 1 hora), só para quem clipou.
+pub async fn draft(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Json<ClipDraftLink>, ApiError> {
+    let drafts = drafts(&state)?;
+    let url = clips::draft_link(&state.db, drafts, &user, &id).await?;
+    Ok(Json(ClipDraftLink { url }))
+}
+
+/// `POST /api/clips/{id}/publish-upload`: quem clipou cortou o trecho e pede o link do R2.
+pub async fn publish_upload(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Json<ClipUpload>, ApiError> {
+    let storage = storage(&state)?;
+    let result =
+        clips::publish_upload(&state.db, storage, &user, &id, state.clips_space, now()).await;
+    if matches!(result, Err(ApiError::ClipsFull)) {
+        alert_full(&state).await;
+    }
+    let upload = result?;
+    notify(&state, &upload.clip);
+    Ok(Json(upload))
+}
+
+/// `POST /api/clips/{id}/publish`: o trecho chegou ao R2; a mensagem vai para o #clipes.
+pub async fn publish(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    ApiJson(request): ApiJson<clips::PublishClipRequest>,
+) -> Result<Json<Clip>, ApiError> {
+    let storage = storage(&state)?;
+    let drafts = drafts(&state)?;
+    let finished = clips::publish(
+        &state.db,
+        storage,
+        drafts,
+        &state.send_limiter,
+        &user,
+        &id,
+        request,
+        now(),
+    )
+    .await?;
     let event = ServerEvent::MessageCreated {
         message: finished.message,
     };
-    super::messages::publish(state, &finished.channel, &event).await?;
-    notify(state, &finished.clip);
+    super::messages::publish(&state, &finished.channel, &event).await?;
+    notify(&state, &finished.clip);
     Ok(Json(finished.clip))
+}
+
+/// `POST /api/clips/{id}/discard`: quem clipou descarta o rascunho.
+pub async fn discard(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Json<Clip>, ApiError> {
+    let drafts = drafts(&state)?;
+    let clip = clips::discard(&state.db, drafts, &user, &id, now()).await?;
+    notify(&state, &clip);
+    Ok(Json(clip))
 }
 
 /// `POST /api/clips/{id}/fail`: quem transmite não conseguiu; quem clipou recebe o motivo.
@@ -223,9 +301,9 @@ pub async fn device_upload(
     current: CurrentStreamDevice,
     Path(id): Path<String>,
 ) -> Result<Json<ClipUpload>, ApiError> {
-    let storage = storage(&state)?;
+    let drafts = drafts(&state)?;
     clips::device_clip(&state.db, &current.owner, &current.device.id, &id).await?;
-    let upload = clips::start_upload(&state.db, storage, &current.owner, &id, now()).await?;
+    let upload = clips::start_upload(&state.db, drafts, &current.owner, &id, now()).await?;
     notify(&state, &upload.clip);
     Ok(Json(upload))
 }
@@ -317,7 +395,7 @@ pub async fn device_ready(
     ApiJson(ready): ApiJson<ClipReady>,
 ) -> Result<Json<Clip>, ApiError> {
     clips::device_clip(&state.db, &current.owner, &current.device.id, &id).await?;
-    finish_and_publish(&state, &current.owner, &id, ready).await
+    draft_arrived(&state, &current.owner, &id, ready).await
 }
 
 /// `POST /api/stream-devices/self/clips/{id}/fail`: o aparelho não conseguiu.
@@ -337,33 +415,51 @@ pub async fn device_fail(
 // Os clipes numa pasta, em desenvolvimento (`ClipStorage::Local`)
 // ============================================================================
 
+/// De quanto em quanto tempo o progresso do rascunho vai para quem clipou.
+const PROGRESS_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+
 fn local_grant(
     state: &AppState,
     token: &str,
     upload: bool,
 ) -> Result<(clips::storage::Grant, std::path::PathBuf), ApiError> {
     let not_found = || ApiError::NotFound("Esse link não vale.".into());
-    let Some(ClipStorage::Local(local)) = state.clips.as_deref() else {
-        return Err(not_found());
-    };
-    let grant = local
-        .find(token)
-        .filter(|grant| grant.upload == upload)
-        .ok_or_else(not_found)?;
-    let path = local.path_of(&grant.key).ok_or_else(not_found)?;
-    Ok((grant, path))
+    // O rascunho (sempre na pasta do servidor) e, em desenvolvimento, o clipe publicado.
+    for storage in [state.clip_drafts.as_deref(), state.clips.as_deref()] {
+        let Some(ClipStorage::Local(local)) = storage else {
+            continue;
+        };
+        if let Some(grant) = local.find(token).filter(|grant| grant.upload == upload) {
+            let path = local.path_of(&grant.key).ok_or_else(not_found)?;
+            return Ok((grant, path));
+        }
+    }
+    Err(not_found())
 }
 
 /// `PUT /api/clips/local/{token}`: o MP4 de quem transmite, no lugar do R2. Até 250 MB.
 pub async fn local_put(
     State(state): State<AppState>,
     Path(token): Path<String>,
+    headers: HeaderMap,
     body: Body,
 ) -> Result<StatusCode, ApiError> {
     use futures_util::StreamExt;
     use tokio::io::AsyncWriteExt;
 
-    let (_, path) = local_grant(&state, &token, true)?;
+    let (grant, path) = local_grant(&state, &token, true)?;
+    // O rascunho chegando: quem clipou vê o progresso no editor (`clip.progress`).
+    let total = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok());
+    let watcher = match (clips::clip_of_draft(&grant.key), total) {
+        (Some(id), Some(total)) => clips::find(&state.db, id)
+            .await?
+            .map(|clip| (clip.id, clip.clipper_id, total)),
+        _ => None,
+    };
+    let mut last_progress = std::time::Instant::now();
     if let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
@@ -382,6 +478,20 @@ pub async fn local_put(
             return Err(ApiError::FileTooLarge("250 MB"));
         }
         file.write_all(&chunk).await?;
+        // A cada meio segundo e no último pedaço, para a barra chegar ao fim.
+        if let Some((id, clipper, total)) = &watcher
+            && (last_progress.elapsed() >= PROGRESS_EVERY || size >= *total)
+        {
+            last_progress = std::time::Instant::now();
+            state.hub.publish_to(
+                std::slice::from_ref(clipper),
+                &ServerEvent::ClipProgress {
+                    id: id.clone(),
+                    received: size,
+                    total: *total,
+                },
+            );
+        }
     }
     file.flush().await?;
     drop(file);

@@ -1,5 +1,6 @@
-//! Testes de integração dos clipes (ADR 0040): o pedido, o envio para o R2 (de mentira), a mensagem
-//! no #clipes, as falhas, os prazos, o espaço e a limpeza.
+//! Testes de integração dos clipes (ADR 0040): o pedido, o rascunho na pasta do servidor (de
+//! mentira), o editor de quem clipou, o envio para o R2 (de mentira), a mensagem no #clipes, as
+//! falhas, os prazos, o espaço e a limpeza.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -37,6 +38,11 @@ impl Drop for Ctx {
 }
 
 async fn setup_with(storage: Option<ClipStorage>, space: u64) -> Ctx {
+    let drafts = storage.as_ref().map(|_| ClipStorage::memory());
+    setup_parts(storage, drafts, space).await
+}
+
+async fn setup_parts(storage: Option<ClipStorage>, drafts: Option<ClipStorage>, space: u64) -> Ctx {
     let db = db::connect_in_memory().await.unwrap();
     let owner = users::create_owner(&db, "Kid", now()).await.unwrap();
     let data_dir = std::env::temp_dir().join(format!("ashtar-clips-{}", uuid::Uuid::new_v4()));
@@ -44,6 +50,7 @@ async fn setup_with(storage: Option<ClipStorage>, space: u64) -> Ctx {
     state.data_dir = data_dir.clone().into();
     state.files = Arc::new(FileStore::new(data_dir.join("files")));
     state.clips = storage.map(Arc::new);
+    state.clip_drafts = drafts.map(Arc::new);
     state.clips_space = space;
     let router = app(state.clone(), Arc::new(ClientPolicy::default()));
     let mut ctx = Ctx {
@@ -64,6 +71,10 @@ async fn setup() -> Ctx {
 
 fn storage(ctx: &Ctx) -> &ClipStorage {
     ctx.state.clips.as_deref().unwrap()
+}
+
+fn drafts(ctx: &Ctx) -> &ClipStorage {
+    ctx.state.clip_drafts.as_deref().unwrap()
 }
 
 fn key(n: u8) -> String {
@@ -197,9 +208,9 @@ async fn request(ctx: &Ctx, token: &str, streamer: &str, seconds: i64) -> (Statu
     .await
 }
 
-/// Do pedido ao #clipes: devolve o clipe pronto.
-async fn full_clip(ctx: &Ctx, clipper: &str) -> Value {
-    let (status, clip) = request(ctx, clipper, &ctx.owner.id, 60).await;
+/// Do pedido ao rascunho: quem transmite manda os 2 minutos para a pasta do servidor.
+async fn draft_clip(ctx: &Ctx, clipper: &str) -> String {
+    let (status, clip) = request(ctx, clipper, &ctx.owner.id, 120).await;
     assert_eq!(status, StatusCode::CREATED, "{clip}");
     let id = clip["id"].as_str().unwrap().to_owned();
     let (status, upload) = call(
@@ -211,18 +222,51 @@ async fn full_clip(ctx: &Ctx, clipper: &str) -> Value {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{upload}");
-    storage(ctx).put_for_test(&format!("clips/{id}.mp4"), 4_000_000);
-    let capa = thumbnail(ctx, &ctx.owner_token).await;
+    drafts(ctx).put_for_test(&format!("drafts/{id}.mp4"), 8_000_000);
     let (status, ready) = call(
         ctx,
         "POST",
         &format!("/api/clips/{id}/ready"),
         &ctx.owner_token,
-        Some(json!({ "width": 1920, "height": 1080, "duration_ms": 60_000, "thumbnail": capa })),
+        Some(json!({ "width": 1920, "height": 1080, "duration_ms": 120_000 })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{ready}");
-    ready
+    assert_eq!(ready["status"], "draft");
+    id
+}
+
+/// Do rascunho ao #clipes: quem clipou manda o trecho para o R2 e publica.
+async fn publish_clip(ctx: &Ctx, clipper: &str, id: &str, title: Option<&str>) -> Value {
+    let (status, upload) = call(
+        ctx,
+        "POST",
+        &format!("/api/clips/{id}/publish-upload"),
+        clipper,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{upload}");
+    storage(ctx).put_for_test(&format!("clips/{id}.mp4"), 4_000_000);
+    let capa = thumbnail(ctx, clipper).await;
+    let (status, done) = call(
+        ctx,
+        "POST",
+        &format!("/api/clips/{id}/publish"),
+        clipper,
+        Some(json!({
+            "width": 1920, "height": 1080, "duration_ms": 45_000, "thumbnail": capa, "title": title,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    done
+}
+
+/// Do pedido ao #clipes: devolve o clipe pronto.
+async fn full_clip(ctx: &Ctx, clipper: &str) -> Value {
+    let id = draft_clip(ctx, clipper).await;
+    publish_clip(ctx, clipper, &id, None).await
 }
 
 #[tokio::test]
@@ -253,10 +297,11 @@ async fn o_clipe_vai_do_pedido_ao_canal_de_clipes() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(upload["url"], format!("memory://put/clips/{id}.mp4"));
+    // O rascunho vai para a pasta do servidor, não para o R2.
+    assert_eq!(upload["url"], format!("memory://put/drafts/{id}.mp4"));
     assert_eq!(upload["clip"]["status"], "uploading");
 
-    // O `ready` sem o objeto no R2 é recusado.
+    // O `ready` sem o rascunho na pasta é recusado.
     let ready = json!({ "width": 1920, "height": 1080, "duration_ms": 60_000 });
     let (status, _) = call(
         &ctx,
@@ -268,20 +313,117 @@ async fn o_clipe_vai_do_pedido_ao_canal_de_clipes() {
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    storage(&ctx).put_for_test(&format!("clips/{id}.mp4"), 4_000_000);
-    let capa = thumbnail(&ctx, &ctx.owner_token).await;
-    let (status, done) = call(
+    drafts(&ctx).put_for_test(&format!("drafts/{id}.mp4"), 8_000_000);
+    let (status, draft) = call(
         &ctx,
         "POST",
         &format!("/api/clips/{id}/ready"),
         &ctx.owner_token,
-        Some(json!({ "width": 1920, "height": 1080, "duration_ms": 60_000, "thumbnail": capa })),
+        Some(ready),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{draft}");
+    assert_eq!(draft["status"], "draft");
+    assert_eq!(draft["duration_ms"], 60_000);
+    assert!(draft["draft_until"].as_i64().unwrap() >= now() + api::clips::DRAFT_SECS - 5);
+    assert!(!storage(&ctx).contains_for_test(&format!("clips/{id}.mp4")));
+
+    // Nada no #clipes ainda; o rascunho aparece só para quem clipou.
+    let (_, page) = call(
+        &ctx,
+        "GET",
+        "/api/channels/clipes/messages",
+        &ctx.owner_token,
+        None,
+    )
+    .await;
+    assert!(page["messages"].as_array().unwrap().is_empty());
+    let (status, mine) = call(&ctx, "GET", "/api/clips/drafts", &ana, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(mine.as_array().unwrap().len(), 1);
+    assert_eq!(mine[0]["id"], id.as_str());
+    let (_, theirs) = call(&ctx, "GET", "/api/clips/drafts", &ctx.owner_token, None).await;
+    assert!(theirs.as_array().unwrap().is_empty());
+
+    // O link do rascunho, para o editor: só de quem clipou.
+    let (status, _) = call(
+        &ctx,
+        "GET",
+        &format!("/api/clips/{id}/draft"),
+        &ctx.owner_token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, link) = call(&ctx, "GET", &format!("/api/clips/{id}/draft"), &ana, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(link["url"], format!("memory://get/drafts/{id}.mp4"));
+
+    // Publicar sem pedir o link do R2 é recusado; quem transmite não publica.
+    let publish = json!({ "width": 1920, "height": 1080, "duration_ms": 42_500 });
+    let (status, _) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/publish"),
+        &ana,
+        Some(publish.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/publish-upload"),
+        &ctx.owner_token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, upload) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/publish-upload"),
+        &ana,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{upload}");
+    assert_eq!(upload["url"], format!("memory://put/clips/{id}.mp4"));
+    assert_eq!(upload["clip"]["status"], "publishing");
+
+    // O `publish` sem o trecho no R2 é recusado.
+    let (status, _) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/publish"),
+        &ana,
+        Some(publish),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    storage(&ctx).put_for_test(&format!("clips/{id}.mp4"), 4_000_000);
+    let capa = thumbnail(&ctx, &ana).await;
+    let (status, done) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/publish"),
+        &ana,
+        Some(json!({
+            "width": 1920, "height": 1080, "duration_ms": 42_500, "thumbnail": capa,
+            "title": "  Que jogada  ",
+        })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{done}");
     assert_eq!(done["status"], "ready");
+    assert_eq!(done["title"], "Que jogada");
+    // O rascunho sai da pasta.
+    assert!(!drafts(&ctx).contains_for_test(&format!("drafts/{id}.mp4")));
+    let (_, mine) = call(&ctx, "GET", "/api/clips/drafts", &ana, None).await;
+    assert!(mine.as_array().unwrap().is_empty());
 
-    // A mensagem é de quem clipou, no #clipes, com o vídeo.
+    // A mensagem é de quem clipou, no #clipes, com o vídeo e o título.
     let (_, page) = call(
         &ctx,
         "GET",
@@ -295,12 +437,13 @@ async fn o_clipe_vai_do_pedido_ao_canal_de_clipes() {
     let message = &messages[0];
     assert_eq!(message["id"], done["message_id"]);
     assert_eq!(message["author"]["id"], ana_id.as_str());
-    assert_eq!(message["body"], "Clipe da transmissão de @Kid");
+    assert_eq!(message["body"], "Que jogada\nClipe da transmissão de @Kid");
     let file = &message["attachments"][0];
     assert_eq!(file["kind"], "clip");
     assert_eq!(file["mime"], "video/mp4");
     assert_eq!(file["size"], 4_000_000);
     assert_eq!(file["name"], "clipe-Kid.mp4");
+    assert_eq!(file["duration_ms"], 42_500);
     assert_eq!(file["thumbnail_id"], capa.as_str());
 
     // O link do vídeo e o "Baixar" vão para o R2.
@@ -418,11 +561,17 @@ async fn o_pedido_sem_resposta_vence() {
     let (_, clip) = request(&ctx, &ana, &ctx.owner.id, 60).await;
     let id = clip["id"].as_str().unwrap().to_owned();
 
-    let expired = api::clips::expire(&ctx.db, now() + 5).await.unwrap();
-    assert!(expired.is_empty());
-    let expired = api::clips::expire(&ctx.db, now() + api::clips::ANSWER_SECS + 1)
+    let expired = api::clips::expire(&ctx.db, Some(drafts(&ctx)), now() + 5)
         .await
         .unwrap();
+    assert!(expired.is_empty());
+    let expired = api::clips::expire(
+        &ctx.db,
+        Some(drafts(&ctx)),
+        now() + api::clips::ANSWER_SECS + 1,
+    )
+    .await
+    .unwrap();
     assert_eq!(expired.len(), 1);
     assert_eq!(expired[0].id, id);
     assert!(
@@ -472,7 +621,7 @@ async fn apagar_a_mensagem_apaga_o_clipe_do_r2() {
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 
-    let removed = api::clips::sweep(&ctx.db, storage(&ctx), now())
+    let removed = api::clips::sweep(&ctx.db, storage(&ctx), Some(drafts(&ctx)), now())
         .await
         .unwrap();
     assert_eq!(removed, 1);
@@ -517,11 +666,26 @@ async fn o_envio_de_clipe_pelo_post_de_arquivos_e_recusado() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
+/// O caminho do link de uma pasta, sem o endereço público.
+fn local_path(url: &Value) -> String {
+    let url = url.as_str().unwrap();
+    let path = url.strip_prefix("https://ashtar.test").unwrap().to_owned();
+    assert!(path.starts_with("/api/clips/local/"), "{path}");
+    path
+}
+
 #[tokio::test]
 async fn em_desenvolvimento_o_clipe_fica_numa_pasta() {
     let dir = std::env::temp_dir().join(format!("ashtar-clips-dev-{}", uuid::Uuid::new_v4()));
-    let ctx = setup_with(
-        Some(ClipStorage::local(&dir, "https://ashtar.test")),
+    let ctx = setup_parts(
+        Some(ClipStorage::local(
+            dir.join("clips-dev"),
+            "https://ashtar.test",
+        )),
+        Some(ClipStorage::local(
+            dir.join("clip-drafts"),
+            "https://ashtar.test",
+        )),
         api::clips::DEFAULT_SPACE,
     )
     .await;
@@ -537,15 +701,13 @@ async fn em_desenvolvimento_o_clipe_fica_numa_pasta() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let url = upload["url"].as_str().unwrap();
-    let path = url.strip_prefix("https://ashtar.test").unwrap().to_owned();
-    assert!(path.starts_with("/api/clips/local/"), "{path}");
+    let path = local_path(&upload["url"]);
 
-    // O PUT de quem transmite, sem o token da API.
-    let video = b"mp4 de mentira".repeat(100);
-    let (status, _, _) = send(&ctx, "PUT", &path, None, None, Body::from(video.clone())).await;
+    // O PUT de quem transmite, sem o token da API, vai para a pasta dos rascunhos.
+    let draft = b"rascunho de mentira".repeat(100);
+    let (status, _, _) = send(&ctx, "PUT", &path, None, None, Body::from(draft.clone())).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(dir.join(format!("clips/{id}.mp4")).exists());
+    assert!(dir.join(format!("clip-drafts/drafts/{id}.mp4")).exists());
     // O link de envio não serve para ler, e um token inventado não vale.
     let (status, _, _) = send(&ctx, "GET", &path, None, None, Body::empty()).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -569,6 +731,49 @@ async fn em_desenvolvimento_o_clipe_fica_numa_pasta() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(done["status"], "draft");
+
+    // O editor lê o rascunho da pasta, com `Range`.
+    let (_, link) = call(&ctx, "GET", &format!("/api/clips/{id}/draft"), &ana, None).await;
+    let read = local_path(&link["url"]);
+    let request = Request::builder()
+        .method("GET")
+        .uri(&read)
+        .header("range", "bytes=0-7");
+    let response = ctx
+        .router
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(&bytes[..], b"rascunho");
+
+    // Quem clipou manda o trecho para a pasta dos clipes e publica.
+    let (_, upload) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/publish-upload"),
+        &ana,
+        None,
+    )
+    .await;
+    let path = local_path(&upload["url"]);
+    let video = b"mp4 de mentira".repeat(50);
+    let (status, _, _) = send(&ctx, "PUT", &path, None, None, Body::from(video.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(dir.join(format!("clips-dev/clips/{id}.mp4")).exists());
+    let (status, done) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/publish"),
+        &ana,
+        Some(json!({ "width": 1280, "height": 720, "duration_ms": 12_000 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert!(!dir.join(format!("clip-drafts/drafts/{id}.mp4")).exists());
     let (_, page) = call(
         &ctx,
         "GET",
@@ -590,14 +795,11 @@ async fn em_desenvolvimento_o_clipe_fica_numa_pasta() {
         None,
     )
     .await;
-    let read = link["url"]
-        .as_str()
-        .unwrap()
-        .strip_prefix("https://ashtar.test")
-        .unwrap()
-        .to_owned();
-    let mut request = Request::builder().method("GET").uri(&read);
-    request = request.header("range", "bytes=0-2");
+    let read = local_path(&link["url"]);
+    let request = Request::builder()
+        .method("GET")
+        .uri(&read)
+        .header("range", "bytes=0-2");
     let response = ctx
         .router
         .clone()
@@ -609,6 +811,165 @@ async fn em_desenvolvimento_o_clipe_fica_numa_pasta() {
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(&bytes[..], b"mp4");
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn quem_clipou_ve_o_rascunho_chegando() {
+    let dir = std::env::temp_dir().join(format!("ashtar-clips-prog-{}", uuid::Uuid::new_v4()));
+    let ctx = setup_parts(
+        Some(ClipStorage::memory()),
+        Some(ClipStorage::local(&dir, "https://ashtar.test")),
+        api::clips::DEFAULT_SPACE,
+    )
+    .await;
+    let (ana, _) = in_room(&ctx).await;
+    let (_, clip) = request(&ctx, &ana, &ctx.owner.id, 120).await;
+    let id = clip["id"].as_str().unwrap().to_owned();
+    let (_, upload) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/upload"),
+        &ctx.owner_token,
+        None,
+    )
+    .await;
+    let path = local_path(&upload["url"]);
+    let mut events = ctx.state.hub.subscribe();
+    let draft = vec![7u8; 4096];
+    let request = Request::builder()
+        .method("PUT")
+        .uri(&path)
+        .header("content-length", draft.len());
+    let response = ctx
+        .router
+        .clone()
+        .oneshot(request.body(Body::from(draft)).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let mut seen = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        seen.push(format!("{event:?}"));
+    }
+    let progress = seen
+        .iter()
+        .find(|text| text.contains("clip.progress"))
+        .unwrap_or_else(|| panic!("{seen:?}"));
+    assert!(progress.contains(&id), "{progress}");
+    assert!(progress.contains("4096"), "{progress}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn o_rascunho_descartado_sai_da_pasta() {
+    let ctx = setup().await;
+    let (ana, _) = in_room(&ctx).await;
+    let id = draft_clip(&ctx, &ana).await;
+    let key = format!("drafts/{id}.mp4");
+    assert!(drafts(&ctx).contains_for_test(&key));
+
+    // Quem transmite não descarta o rascunho de outro.
+    let (status, _) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/discard"),
+        &ctx.owner_token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, gone) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/discard"),
+        &ana,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(gone["status"], "discarded");
+    assert!(!drafts(&ctx).contains_for_test(&key));
+    let (_, mine) = call(&ctx, "GET", "/api/clips/drafts", &ana, None).await;
+    assert!(mine.as_array().unwrap().is_empty());
+    let (status, _) = call(&ctx, "GET", &format!("/api/clips/{id}/draft"), &ana, None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/publish-upload"),
+        &ana,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn o_rascunho_vence_em_24_horas() {
+    let ctx = setup().await;
+    let (ana, _) = in_room(&ctx).await;
+    let id = draft_clip(&ctx, &ana).await;
+    let key = format!("drafts/{id}.mp4");
+
+    let expired = api::clips::expire(&ctx.db, Some(drafts(&ctx)), now() + 3600)
+        .await
+        .unwrap();
+    assert!(expired.is_empty());
+    let expired = api::clips::expire(
+        &ctx.db,
+        Some(drafts(&ctx)),
+        now() + api::clips::DRAFT_SECS + 1,
+    )
+    .await
+    .unwrap();
+    assert_eq!(expired.len(), 1);
+    assert_eq!(expired[0].id, id);
+    assert!(expired[0].reason.as_deref().unwrap().contains("24 horas"));
+    assert!(!drafts(&ctx).contains_for_test(&key));
+}
+
+#[tokio::test]
+async fn o_envio_do_trecho_parado_volta_a_rascunho() {
+    let ctx = setup().await;
+    let (ana, _) = in_room(&ctx).await;
+    let id = draft_clip(&ctx, &ana).await;
+    let (status, _) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/publish-upload"),
+        &ana,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let expired = api::clips::expire(
+        &ctx.db,
+        Some(drafts(&ctx)),
+        now() + api::clips::UPLOAD_SECS + 1,
+    )
+    .await
+    .unwrap();
+    assert_eq!(expired.len(), 1);
+    assert_eq!(expired[0].status, api::clips::ClipStatus::Draft);
+    // O rascunho continua, e dá para publicar.
+    assert!(drafts(&ctx).contains_for_test(&format!("drafts/{id}.mp4")));
+    let done = publish_clip(&ctx, &ana, &id, Some("De novo")).await;
+    assert_eq!(done["status"], "ready");
+}
+
+#[tokio::test]
+async fn cada_pessoa_guarda_ate_5_rascunhos() {
+    let ctx = setup().await;
+    let (ana, _) = in_room(&ctx).await;
+    for _ in 0..api::clips::MAX_DRAFTS {
+        draft_clip(&ctx, &ana).await;
+    }
+    let (status, body) = request(&ctx, &ana, &ctx.owner.id, 120).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(body["message"].as_str().unwrap().contains("rascunhos"));
+    // Kid ainda clipa: o limite é de cada um.
+    let (status, _) = request(&ctx, &ctx.owner_token, &ctx.owner.id, 120).await;
+    assert_eq!(status, StatusCode::CREATED);
 }
 
 /// Pareia um aparelho de Kid (ADR 0038): devolve o id e a sessão dele.
@@ -685,7 +1046,7 @@ async fn o_aparelho_corta_e_envia_o_clipe_da_tela_dele() {
     assert_eq!(upload["clip"]["status"], "uploading");
     let (_, list) = call(&ctx, "GET", pending, &odin, None).await;
     assert!(list.as_array().unwrap().is_empty());
-    storage(&ctx).put_for_test(&format!("clips/{id}.mp4"), 3_000_000);
+    drafts(&ctx).put_for_test(&format!("drafts/{id}.mp4"), 3_000_000);
 
     // A capa: só JPEG.
     let (status, _, _) = send(
@@ -719,14 +1080,15 @@ async fn o_aparelho_corta_e_envia_o_clipe_da_tela_dele() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{ready}");
-    assert_eq!(ready["status"], "ready");
+    assert_eq!(ready["status"], "draft");
 
-    // A mensagem é de quem clipou, com o vídeo e a capa.
+    // Daqui em diante é igual ao do computador: quem clipou edita e publica.
+    let done = publish_clip(&ctx, &ana, &id, None).await;
     let (_, page) = call(&ctx, "GET", "/api/channels/clipes/messages", &ana, None).await;
     let message = &page["messages"][0];
+    assert_eq!(message["id"], done["message_id"]);
     assert_eq!(message["author"]["id"], ana_id.as_str());
     assert_eq!(message["attachments"][0]["kind"], "clip");
-    assert_eq!(message["attachments"][0]["thumbnail_id"], cover["id"]);
 }
 
 #[tokio::test]
@@ -779,9 +1141,13 @@ async fn o_aparelho_conta_o_que_deu_errado_e_o_silencio_vence() {
     // Sem resposta do aparelho, o motivo fala do Transmissor.
     let (_, clip) = call(&ctx, "POST", "/api/clips", &ana, Some(body)).await;
     let id = clip["id"].as_str().unwrap().to_owned();
-    let expired = api::clips::expire(&ctx.db, now() + api::clips::ANSWER_SECS + 1)
-        .await
-        .unwrap();
+    let expired = api::clips::expire(
+        &ctx.db,
+        Some(drafts(&ctx)),
+        now() + api::clips::ANSWER_SECS + 1,
+    )
+    .await
+    .unwrap();
     assert_eq!(expired.len(), 1);
     assert_eq!(expired[0].id, id);
     assert!(

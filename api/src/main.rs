@@ -58,6 +58,13 @@ async fn main() {
             &public_url,
         )));
     }
+    // Os rascunhos ficam sempre no disco do servidor, com o R2 ou sem.
+    if state.clips.is_some() {
+        state.clip_drafts = Some(std::sync::Arc::new(api::clips::ClipStorage::local(
+            api::clips::drafts_dir(&api::logs::data_dir_from_env()),
+            &public_url,
+        )));
+    }
     // Os prazos dos clipes (ADR 0040): quem transmite não respondeu, ou o envio parou.
     let where_clips = match state.clips.as_deref() {
         Some(api::clips::ClipStorage::Local(local)) => {

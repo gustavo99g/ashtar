@@ -49,6 +49,12 @@ pub const UPLOAD_SECS: i64 = 10 * 60;
 pub const UPLOAD_LINK: Duration = Duration::from_secs(15 * 60);
 /// Quanto vale o link de leitura (o mesmo do link curto do vídeo, ADR 0031).
 pub const READ_LINK: Duration = Duration::from_secs(10 * 60);
+/// Quantos rascunhos uma pessoa guarda ao mesmo tempo (cada um tem até 250 MB no disco da VPS).
+pub const MAX_DRAFTS: i64 = 5;
+/// Quanto o rascunho espera quem clipou.
+pub const DRAFT_SECS: i64 = 24 * 3600;
+/// Quanto vale o link do rascunho para o editor.
+pub const DRAFT_LINK: Duration = Duration::from_secs(60 * 60);
 /// De quanto em quanto tempo a API confere os prazos.
 pub const WATCH_EVERY: Duration = Duration::from_secs(10);
 
@@ -59,12 +65,18 @@ pub const WATCH_EVERY: Duration = Duration::from_secs(10);
 pub enum ClipStatus {
     /// Pedido; esperando quem transmite cortar e começar a enviar.
     Requested,
-    /// Quem transmite está enviando para o R2.
+    /// Quem transmite está enviando o rascunho para a pasta do servidor.
     Uploading,
+    /// O rascunho chegou: espera quem clipou escolher o trecho no editor (até `draft_until`).
+    Draft,
+    /// Quem clipou está enviando o trecho escolhido para o R2.
+    Publishing,
     /// No #clipes.
     Ready,
     /// Não deu: o motivo está no `reason`.
     Failed,
+    /// Quem clipou descartou o rascunho, ou ele passou das 24 horas.
+    Discarded,
 }
 
 /// Um clipe, como o app vê.
@@ -83,6 +95,14 @@ pub struct Clip {
     /// O aparelho de transmissão (ADR 0038) cuja tela foi clipada; `null` é a tela do computador
     /// de quem transmite. O clipe de um aparelho é ele quem corta e envia, não o app.
     pub device_id: Option<String>,
+    /// O título que quem clipou deu ao publicar.
+    pub title: Option<String>,
+    /// A duração do rascunho, quando chegou.
+    #[ts(type = "number | null")]
+    pub duration_ms: Option<i64>,
+    /// Até quando o rascunho espera (Unix, em segundos), quando chegou.
+    #[ts(type = "number | null")]
+    pub draft_until: Option<i64>,
     #[ts(type = "number")]
     pub requested_at: i64,
 }
@@ -100,6 +120,7 @@ struct ClipRow {
     #[sqlx(flatten)]
     clip: Clip,
     object_key: Option<String>,
+    draft_key: Option<String>,
 }
 
 /// O `SELECT` de um [`ClipRow`], com o resto da consulta.
@@ -107,7 +128,8 @@ macro_rules! select_clip {
     ($tail:literal) => {
         concat!(
             "SELECT id, clipper_id, streamer_id, seconds, status, reason, message_id, ",
-            "device_id, requested_at, object_key FROM clips ",
+            "device_id, title, draft_ms AS duration_ms, draft_until, requested_at, object_key, ",
+            "draft_key FROM clips ",
             $tail
         )
     };
@@ -131,6 +153,16 @@ fn not_found() -> ApiError {
 /// O nome do objeto de um clipe no bucket.
 pub fn object_key(id: &str) -> String {
     format!("clips/{id}.mp4")
+}
+
+/// O nome do rascunho de um clipe na pasta dos rascunhos.
+pub fn draft_key(id: &str) -> String {
+    format!("drafts/{id}.mp4")
+}
+
+/// O id do clipe de um rascunho (`drafts/<id>.mp4`).
+pub fn clip_of_draft(key: &str) -> Option<&str> {
+    key.strip_prefix("drafts/")?.strip_suffix(".mp4")
 }
 
 /// O nome do arquivo do clipe, para o chat e o "Baixar": `clipe-juju.mp4`.
@@ -166,6 +198,11 @@ pub fn local_dir(data_dir: &std::path::Path) -> Option<std::path::PathBuf> {
         _ if cfg!(debug_assertions) => Some(data_dir.join("clips-dev")),
         _ => None,
     }
+}
+
+/// A pasta dos rascunhos: `clip-drafts/` na pasta dos dados (fora do git, do backup e do R2).
+pub fn drafts_dir(data_dir: &std::path::Path) -> std::path::PathBuf {
+    data_dir.join("clip-drafts")
 }
 
 /// O teto do espaço dos clipes: o `CLIPS_MAX_BYTES` ou [`DEFAULT_SPACE`].
@@ -267,8 +304,19 @@ pub async fn request(db: &SqlitePool, hub: &Hub, request: Request<'_>) -> Result
     .await?;
     if open {
         return Err(ApiError::Conflict(
-            "Seu clipe anterior ainda está sendo enviado. Espere ele chegar no #clipes.".into(),
+            "Seu clipe anterior ainda está chegando. Espere ele abrir no editor.".into(),
         ));
+    }
+    let drafts: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM clips WHERE clipper_id = ? AND status IN ('draft', 'publishing')",
+    )
+    .bind(&actor.id)
+    .fetch_one(db)
+    .await?;
+    if drafts >= MAX_DRAFTS {
+        return Err(ApiError::Conflict(format!(
+            "Você já tem {MAX_DRAFTS} rascunhos. Publique ou descarte algum em Rascunhos, no #clipes."
+        )));
     }
     let last_hour: i64 =
         sqlx::query_scalar("SELECT count(*) FROM clips WHERE clipper_id = ? AND requested_at > ?")
@@ -340,22 +388,23 @@ pub async fn device_clip(
         .ok_or_else(not_found)
 }
 
-/// O link de envio que [`start_upload`] devolve.
+/// O link de envio que [`start_upload`] e [`publish_upload`] devolvem.
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export, export_to = "index.ts")]
 pub struct ClipUpload {
     pub clip: Clip,
-    /// O `PUT` do MP4 vai para este endereço (o R2), sem o token da API.
+    /// O `PUT` do MP4 vai para este endereço (a pasta dos rascunhos, ou o R2 no `publish`), sem o
+    /// token da API.
     pub url: String,
     #[ts(type = "number")]
     pub max_bytes: u64,
 }
 
-/// Quem transmite cortou o clipe: o clipe passa a `uploading`, e ele recebe o link do R2. Pedir de
-/// novo, no meio do envio, dá outro link (o anterior pode ter vencido).
+/// Quem transmite cortou os últimos minutos: o clipe passa a `uploading`, e ele recebe o link da
+/// pasta dos rascunhos ([`draft_key`]). Pedir de novo, no meio do envio, dá outro link.
 pub async fn start_upload(
     db: &SqlitePool,
-    storage: &ClipStorage,
+    drafts: &ClipStorage,
     actor: &User,
     id: &str,
     now: i64,
@@ -369,9 +418,9 @@ pub async fn start_upload(
             "Esse clipe não espera mais o envio.".into(),
         ));
     }
-    let key = object_key(id);
+    let key = draft_key(id);
     sqlx::query(
-        "UPDATE clips SET status = 'uploading', object_key = ?, updated_at = ?
+        "UPDATE clips SET status = 'uploading', draft_key = ?, updated_at = ?
          WHERE id = ? AND status IN ('requested', 'uploading')",
     )
     .bind(&key)
@@ -382,13 +431,13 @@ pub async fn start_upload(
     let clip = find(db, id).await?.ok_or_else(not_found)?;
     Ok(ClipUpload {
         clip,
-        url: storage.upload_url(&key, UPLOAD_LINK),
+        url: drafts.upload_url(&key, UPLOAD_LINK),
         max_bytes: MAX_BYTES,
     })
 }
 
-/// O que quem transmite manda ao terminar o envio: as medidas do vídeo (a API não decodifica) e a
-/// capa, enviada antes como um anexo comum.
+/// O que quem transmite manda ao terminar o envio do rascunho (e quem clipou, ao publicar o
+/// trecho): as medidas do vídeo (a API não decodifica) e a capa, enviada antes como um anexo comum.
 #[derive(Debug, Clone, Deserialize, TS)]
 #[ts(export, export_to = "index.ts")]
 pub struct ClipReady {
@@ -403,106 +452,272 @@ pub struct ClipReady {
     pub thumbnail: Option<String>,
 }
 
-/// O que [`finish`] devolve: o clipe pronto e a mensagem nova, que quem chama publica.
-pub struct Finished {
-    pub clip: Clip,
-    pub channel: Readable,
-    pub message: Message,
+fn measures_ok(width: i64, height: i64, duration_ms: i64) -> bool {
+    let in_range = |v: i64, max: i64| (1..=max).contains(&v);
+    in_range(width, 8192)
+        && in_range(height, 8192)
+        && in_range(duration_ms, (MAX_SECONDS + 10) * 1000)
 }
 
-/// O MP4 chegou ao R2: confere o tamanho, grava o arquivo e cria a mensagem de quem clipou no
-/// #clipes. Se algo da regra falhar aqui, o clipe vira `failed` com o motivo, e o erro volta.
-pub async fn finish(
+/// A capa `thumbnail` é um anexo de `actor` ainda sem uso, de imagem.
+async fn cover_ok(db: &SqlitePool, actor: &User, thumbnail: &str) -> Result<bool, ApiError> {
+    let found = files::find(db, thumbnail).await?;
+    Ok(found.is_some_and(|t| {
+        t.uploader_id == actor.id
+            && t.kind == FileKind::Attachment
+            && t.mime.starts_with("image/")
+            && t.used_at.is_none()
+    }))
+}
+
+/// O rascunho chegou à pasta do servidor: confere o tamanho e as medidas, e o clipe vira `draft`,
+/// esperando quem clipou por [`DRAFT_SECS`]. Nada aparece no #clipes ainda.
+pub async fn draft_ready(
     db: &SqlitePool,
-    storage: &ClipStorage,
-    limiter: &SendLimiter,
+    drafts: &ClipStorage,
     actor: &User,
     id: &str,
     ready: ClipReady,
     now: i64,
-) -> Result<Finished, ApiError> {
+) -> Result<Clip, ApiError> {
     let row = streamer_row(db, actor, id).await?;
     if row.clip.status != ClipStatus::Uploading {
         return Err(ApiError::Conflict(
             "Esse clipe não espera mais o envio.".into(),
         ));
     }
-    let key = row.object_key.clone().unwrap_or_else(|| object_key(id));
-    let in_range = |v: i64, max: i64| (1..=max).contains(&v);
-    if !in_range(ready.width, 8192)
-        || !in_range(ready.height, 8192)
-        || !in_range(ready.duration_ms, (MAX_SECONDS + 10) * 1000)
-    {
+    if !measures_ok(ready.width, ready.height, ready.duration_ms) {
         return Err(ApiError::InvalidRequest(
             "As medidas do clipe não estão no formato esperado.".into(),
         ));
     }
+    let key = row.draft_key.clone().unwrap_or_else(|| draft_key(id));
+    let Some(size) = drafts.size(&key).await? else {
+        return Err(ApiError::InvalidRequest(
+            "O clipe não chegou ao servidor. Tente de novo.".into(),
+        ));
+    };
+    if size == 0 || size > MAX_BYTES {
+        let _ = drafts.delete(&key).await;
+        mark_failed(db, id, "O clipe ficou grande demais.", now).await?;
+        return Err(ApiError::FileTooLarge("250 MB"));
+    }
+    let cover = match &ready.thumbnail {
+        Some(thumbnail) if cover_ok(db, actor, thumbnail).await? => Some(thumbnail.clone()),
+        _ => None,
+    };
+    sqlx::query(
+        "UPDATE clips SET status = 'draft', draft_key = ?, draft_until = ?, draft_width = ?,
+                          draft_height = ?, draft_ms = ?, draft_cover = ?, reason = NULL,
+                          updated_at = ?
+         WHERE id = ?",
+    )
+    .bind(&key)
+    .bind(now + DRAFT_SECS)
+    .bind(ready.width)
+    .bind(ready.height)
+    .bind(ready.duration_ms)
+    .bind(cover)
+    .bind(now)
+    .bind(id)
+    .execute(db)
+    .await?;
+    find(db, id).await?.ok_or_else(not_found)
+}
+
+/// O clipe `id` de quem clipou: outro não vê (`NotFound`).
+async fn clipper_row(db: &SqlitePool, actor: &User, id: &str) -> Result<ClipRow, ApiError> {
+    find_row(db, id)
+        .await?
+        .filter(|row| row.clip.clipper_id == actor.id)
+        .ok_or_else(not_found)
+}
+
+fn draft_gone() -> ApiError {
+    ApiError::Conflict("Esse rascunho não existe mais.".into())
+}
+
+/// Os clipes de `actor` que ainda não foram publicados nem descartados: os que estão chegando e
+/// os rascunhos, do mais novo ao mais velho.
+pub async fn drafts_of(db: &SqlitePool, actor: &User) -> Result<Vec<Clip>, ApiError> {
+    let rows: Vec<ClipRow> = sqlx::query_as(select_clip!(
+        "WHERE clipper_id = ? AND status IN ('requested', 'uploading', 'draft', 'publishing')
+         ORDER BY requested_at DESC, id DESC"
+    ))
+    .bind(&actor.id)
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().map(|row| row.clip).collect())
+}
+
+/// O link do rascunho para o editor de quem clipou (com `Range`, para o vídeo pular).
+pub async fn draft_link(
+    db: &SqlitePool,
+    drafts: &ClipStorage,
+    actor: &User,
+    id: &str,
+) -> Result<String, ApiError> {
+    let row = clipper_row(db, actor, id).await?;
+    if !matches!(row.clip.status, ClipStatus::Draft | ClipStatus::Publishing) {
+        return Err(draft_gone());
+    }
+    let key = row.draft_key.ok_or_else(draft_gone)?;
+    Ok(drafts.read_url(&key, DRAFT_LINK, None))
+}
+
+/// Quem clipou escolheu o trecho e vai enviá-lo: o clipe passa a `publishing`, e ele recebe o
+/// link do R2. Pedir de novo, no meio do envio, dá outro link.
+pub async fn publish_upload(
+    db: &SqlitePool,
+    storage: &ClipStorage,
+    actor: &User,
+    id: &str,
+    space: u64,
+    now: i64,
+) -> Result<ClipUpload, ApiError> {
+    let row = clipper_row(db, actor, id).await?;
+    if !matches!(row.clip.status, ClipStatus::Draft | ClipStatus::Publishing) {
+        return Err(draft_gone());
+    }
+    if used_bytes(db).await? >= space {
+        return Err(ApiError::ClipsFull);
+    }
+    clips_channel(db, actor).await?;
+    let key = object_key(id);
+    sqlx::query(
+        "UPDATE clips SET status = 'publishing', object_key = ?, updated_at = ?
+         WHERE id = ? AND status IN ('draft', 'publishing')",
+    )
+    .bind(&key)
+    .bind(now)
+    .bind(id)
+    .execute(db)
+    .await?;
+    let clip = find(db, id).await?.ok_or_else(not_found)?;
+    Ok(ClipUpload {
+        clip,
+        url: storage.upload_url(&key, UPLOAD_LINK),
+        max_bytes: MAX_BYTES,
+    })
+}
+
+/// O que quem clipou manda ao publicar: as medidas do trecho, a capa e o título.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[ts(export, export_to = "index.ts")]
+pub struct PublishClipRequest {
+    #[ts(type = "number")]
+    pub width: i64,
+    #[ts(type = "number")]
+    pub height: i64,
+    #[ts(type = "number")]
+    pub duration_ms: i64,
+    #[serde(default)]
+    #[ts(optional)]
+    pub thumbnail: Option<String>,
+    /// Até 100 letras; vazio fica sem.
+    #[serde(default)]
+    #[ts(optional)]
+    pub title: Option<String>,
+}
+
+/// O que [`publish`] devolve: o clipe pronto e a mensagem nova, que quem chama publica.
+pub struct Finished {
+    pub clip: Clip,
+    pub channel: Readable,
+    pub message: Message,
+}
+
+/// O corpo da mensagem do clipe: o título, se tiver, em cima de "Clipe da transmissão de @nick".
+pub fn message_body(title: Option<&str>, streamer: &User) -> String {
+    let credit = format!("Clipe da transmissão de @{}", streamer.nick);
+    match title {
+        Some(title) => format!("{title}\n{credit}"),
+        None => credit,
+    }
+}
+
+/// O trecho chegou ao R2: confere o tamanho, grava o arquivo, cria a mensagem de quem clipou no
+/// #clipes e apaga o rascunho. Se a regra falhar aqui, o clipe volta a rascunho, e o erro volta.
+#[allow(clippy::too_many_arguments)]
+pub async fn publish(
+    db: &SqlitePool,
+    storage: &ClipStorage,
+    drafts: &ClipStorage,
+    limiter: &SendLimiter,
+    actor: &User,
+    id: &str,
+    request: PublishClipRequest,
+    now: i64,
+) -> Result<Finished, ApiError> {
+    let row = clipper_row(db, actor, id).await?;
+    if row.clip.status != ClipStatus::Publishing {
+        return Err(ApiError::Conflict(
+            "Esse clipe não espera mais o envio.".into(),
+        ));
+    }
+    if !measures_ok(request.width, request.height, request.duration_ms) {
+        return Err(ApiError::InvalidRequest(
+            "As medidas do clipe não estão no formato esperado.".into(),
+        ));
+    }
+    let title: Option<String> = request
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| t.chars().take(100).collect());
+    let key = row.object_key.clone().unwrap_or_else(|| object_key(id));
     let Some(size) = storage.size(&key).await? else {
         return Err(ApiError::InvalidRequest(
             "O clipe não chegou ao servidor. Tente de novo.".into(),
         ));
     };
     if size == 0 || size > MAX_BYTES {
-        let reason = "O clipe ficou grande demais.";
         let _ = storage.delete(&key).await;
-        mark_failed(db, id, reason, now).await?;
+        back_to_draft(db, id, now).await?;
         return Err(ApiError::FileTooLarge("250 MB"));
     }
-    if let Some(thumbnail) = &ready.thumbnail {
-        let found = files::find(db, thumbnail).await?;
-        let ok = found.is_some_and(|t| {
-            t.uploader_id == actor.id
-                && t.kind == FileKind::Attachment
-                && t.mime.starts_with("image/")
-                && t.used_at.is_none()
-        });
-        if !ok {
-            return Err(ApiError::InvalidRequest("A capa do clipe não vale.".into()));
-        }
+    if let Some(thumbnail) = &request.thumbnail
+        && !cover_ok(db, actor, thumbnail).await?
+    {
+        return Err(ApiError::InvalidRequest("A capa do clipe não vale.".into()));
     }
-
-    let clipper = users::get_by_id(db, &row.clip.clipper_id).await?;
-    let channel = match clips_channel(db, &clipper).await {
-        Ok(channel) => channel,
-        Err(error) => {
-            mark_failed(db, id, &error.to_string(), now).await?;
-            return Err(error);
-        }
-    };
+    let channel = clips_channel(db, actor).await?;
+    let streamer = users::get_by_id(db, &row.clip.streamer_id).await?;
 
     let file_id = Uuid::now_v7().to_string();
     files::insert(
         db,
         &NewFile {
             id: file_id.clone(),
-            // O arquivo é de quem clipou: é ele quem aparece como autor da mensagem.
-            uploader_id: clipper.id.clone(),
+            uploader_id: actor.id.clone(),
             kind: FileKind::Clip,
-            name: file_name(actor),
+            name: file_name(&streamer),
             mime: "video/mp4".into(),
             size: size as i64,
-            width: Some(ready.width),
-            height: Some(ready.height),
-            duration_ms: Some(ready.duration_ms),
-            thumbnail_id: ready.thumbnail.clone(),
+            width: Some(request.width),
+            height: Some(request.height),
+            duration_ms: Some(request.duration_ms),
+            thumbnail_id: request.thumbnail.clone(),
             created_at: now,
         },
     )
     .await?;
-    sqlx::query("UPDATE clips SET file_id = ?, size = ?, updated_at = ? WHERE id = ?")
+    sqlx::query("UPDATE clips SET file_id = ?, size = ?, title = ?, updated_at = ? WHERE id = ?")
         .bind(&file_id)
         .bind(size as i64)
+        .bind(&title)
         .bind(now)
         .bind(id)
         .execute(db)
         .await?;
 
-    let body = format!("Clipe da transmissão de @{}", actor.nick);
+    let body = message_body(title.as_deref(), &streamer);
     let created = messages::create(
         db,
         limiter,
         &channel,
-        &clipper,
+        actor,
         &format!("clip-{id}"),
         &body,
         None,
@@ -514,7 +729,7 @@ pub async fn finish(
         Ok(created) => created,
         Err(error) => {
             // O arquivo sem mensagem sai na limpeza de 24 horas, e o objeto do R2 com ele.
-            mark_failed(db, id, &error.to_string(), now).await?;
+            back_to_draft(db, id, now).await?;
             return Err(error);
         }
     };
@@ -527,12 +742,63 @@ pub async fn finish(
     .bind(id)
     .execute(db)
     .await?;
+    remove_draft(db, drafts, id, row.draft_key.as_deref()).await;
     let clip = find(db, id).await?.ok_or_else(not_found)?;
     Ok(Finished {
         clip,
         channel,
         message,
     })
+}
+
+/// O envio do trecho não terminou: o rascunho continua, para tentar de novo.
+async fn back_to_draft(db: &SqlitePool, id: &str, now: i64) -> Result<(), ApiError> {
+    sqlx::query(
+        "UPDATE clips SET status = 'draft', updated_at = ? WHERE id = ? AND status = 'publishing'",
+    )
+    .bind(now)
+    .bind(id)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Apaga o arquivo do rascunho e esquece a chave. Um erro fica para a limpeza.
+async fn remove_draft(db: &SqlitePool, drafts: &ClipStorage, id: &str, key: Option<&str>) {
+    let Some(key) = key else { return };
+    if let Err(error) = drafts.delete(key).await {
+        eprintln!("clipe {id}: não deu para apagar o rascunho: {error}");
+        return;
+    }
+    let _ = sqlx::query("UPDATE clips SET draft_key = NULL WHERE id = ?")
+        .bind(id)
+        .execute(db)
+        .await;
+}
+
+/// Quem clipou descartou: o rascunho sai do disco. Um clipe que ainda está chegando também pode
+/// ser descartado; o envio de quem transmite é recusado no fim.
+pub async fn discard(
+    db: &SqlitePool,
+    drafts: &ClipStorage,
+    actor: &User,
+    id: &str,
+    now: i64,
+) -> Result<Clip, ApiError> {
+    let row = clipper_row(db, actor, id).await?;
+    if !matches!(
+        row.clip.status,
+        ClipStatus::Requested | ClipStatus::Uploading | ClipStatus::Draft | ClipStatus::Publishing
+    ) {
+        return Ok(row.clip);
+    }
+    sqlx::query("UPDATE clips SET status = 'discarded', updated_at = ? WHERE id = ?")
+        .bind(now)
+        .bind(id)
+        .execute(db)
+        .await?;
+    remove_draft(db, drafts, id, row.draft_key.as_deref()).await;
+    find(db, id).await?.ok_or_else(not_found)
 }
 
 async fn mark_failed(db: &SqlitePool, id: &str, reason: &str, now: i64) -> Result<(), ApiError> {
@@ -550,7 +816,7 @@ async fn mark_failed(db: &SqlitePool, id: &str, reason: &str, now: i64) -> Resul
 }
 
 /// Quem transmite não conseguiu: sem buffer (a transmissão não guarda clipes), o corte falhou ou o
-/// envio parou. O objeto que tiver chegado sai na limpeza.
+/// envio parou. O rascunho que tiver chegado sai na limpeza.
 pub async fn fail(
     db: &SqlitePool,
     actor: &User,
@@ -576,46 +842,92 @@ pub async fn fail(
 }
 
 /// Os clipes que passaram do prazo (decisão 12): quem transmite não respondeu em
-/// [`ANSWER_SECS`], ou o envio passou de [`UPLOAD_SECS`]. Viram `failed`; quem chama avisa.
-pub async fn expire(db: &SqlitePool, now: i64) -> Result<Vec<Clip>, ApiError> {
+/// [`ANSWER_SECS`], ou o envio passou de [`UPLOAD_SECS`] (viram `failed`); o rascunho passou de
+/// [`DRAFT_SECS`] (vira `discarded`, e o arquivo sai); o envio do trecho parou (volta a rascunho).
+/// Quem chama avisa.
+pub async fn expire(
+    db: &SqlitePool,
+    drafts: Option<&ClipStorage>,
+    now: i64,
+) -> Result<Vec<Clip>, ApiError> {
     let late: Vec<ClipRow> = sqlx::query_as(select_clip!(
         "WHERE (status = 'requested' AND updated_at <= ?)
-            OR (status = 'uploading' AND updated_at <= ?)"
+            OR (status = 'uploading' AND updated_at <= ?)
+            OR (status IN ('draft', 'publishing') AND draft_until <= ?)
+            OR (status = 'publishing' AND updated_at <= ?)"
     ))
     .bind(now - ANSWER_SECS)
+    .bind(now - UPLOAD_SECS)
+    .bind(now)
     .bind(now - UPLOAD_SECS)
     .fetch_all(db)
     .await?;
     let mut expired = Vec::new();
     for row in late {
-        let reason = match row.clip.status {
+        let id = &row.clip.id;
+        match row.clip.status {
+            ClipStatus::Draft | ClipStatus::Publishing
+                if row.clip.draft_until.is_some_and(|until| until <= now) =>
+            {
+                sqlx::query(
+                    "UPDATE clips SET status = 'discarded',
+                                      reason = 'O rascunho passou de 24 horas sem ser publicado.',
+                                      updated_at = ?
+                     WHERE id = ?",
+                )
+                .bind(now)
+                .bind(id)
+                .execute(db)
+                .await?;
+                if let Some(drafts) = drafts {
+                    remove_draft(db, drafts, id, row.draft_key.as_deref()).await;
+                }
+            }
+            ClipStatus::Publishing => back_to_draft(db, id, now).await?,
             ClipStatus::Requested if row.clip.device_id.is_some() => {
-                "O aparelho não respondeu. O Transmissor precisa estar numa versão que clipa."
+                mark_failed(
+                    db,
+                    id,
+                    "O aparelho não respondeu. O Transmissor precisa estar numa versão que clipa.",
+                    now,
+                )
+                .await?;
             }
             ClipStatus::Requested => {
-                "A transmissão não respondeu. Quem transmite precisa estar numa versão que clipa \
-                 e com a placa de vídeo codificando."
+                mark_failed(
+                    db,
+                    id,
+                    "A transmissão não respondeu. Quem transmite precisa estar numa versão que \
+                     clipa e com a placa de vídeo codificando.",
+                    now,
+                )
+                .await?;
             }
-            _ => "O envio do clipe demorou demais.",
-        };
-        mark_failed(db, &row.clip.id, reason, now).await?;
-        if let Some(clip) = find(db, &row.clip.id).await? {
+            _ => mark_failed(db, id, "O envio do clipe demorou demais.", now).await?,
+        }
+        if let Some(clip) = find(db, id).await? {
             expired.push(clip);
         }
     }
     Ok(expired)
 }
 
-/// A limpeza do R2 (decisão 15): o objeto do clipe que falhou e o do clipe cuja mensagem foi
-/// apagada (o arquivo saiu do banco) saem do bucket. Devolve quantos saíram.
-pub async fn sweep(db: &SqlitePool, storage: &ClipStorage, now: i64) -> Result<usize, ApiError> {
+/// A limpeza (decisão 15): o objeto do R2 do clipe que não chegou ao #clipes e o do clipe cuja
+/// mensagem foi apagada saem do bucket; o rascunho que ficou de um clipe que falhou, foi
+/// descartado ou publicado sai da pasta. Devolve quantos objetos saíram do R2.
+pub async fn sweep(
+    db: &SqlitePool,
+    storage: &ClipStorage,
+    drafts: Option<&ClipStorage>,
+    now: i64,
+) -> Result<usize, ApiError> {
     let gone: Vec<(String, String)> = sqlx::query_as(
         "SELECT c.id, c.object_key FROM clips c
          WHERE c.object_key IS NOT NULL AND c.removed_at IS NULL
-           AND ((c.status = 'failed' AND c.updated_at <= ?)
+           AND ((c.status IN ('failed', 'discarded') AND c.updated_at <= ?)
              OR (c.status = 'ready' AND NOT EXISTS (SELECT 1 FROM files f WHERE f.id = c.file_id)))",
     )
-    // O que falhou espera um pouco: o envio pode estar terminando.
+    // O que não chegou espera um pouco: o envio pode estar terminando.
     .bind(now - UPLOAD_SECS)
     .fetch_all(db)
     .await?;
@@ -631,6 +943,19 @@ pub async fn sweep(db: &SqlitePool, storage: &ClipStorage, now: i64) -> Result<u
             .execute(db)
             .await?;
         removed += 1;
+    }
+    if let Some(drafts) = drafts {
+        let left: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id, draft_key FROM clips
+             WHERE draft_key IS NOT NULL AND status IN ('failed', 'discarded', 'ready')
+               AND updated_at <= ?",
+        )
+        .bind(now - UPLOAD_SECS)
+        .fetch_all(db)
+        .await?;
+        for (id, key) in left {
+            remove_draft(db, drafts, &id, Some(&key)).await;
+        }
     }
     Ok(removed)
 }

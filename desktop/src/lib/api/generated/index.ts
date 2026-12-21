@@ -172,22 +172,40 @@ message_id: string | null,
  * O aparelho de transmissão (ADR 0038) cuja tela foi clipada; `null` é a tela do computador
  * de quem transmite. O clipe de um aparelho é ele quem corta e envia, não o app.
  */
-device_id: string | null, requested_at: number, };
+device_id: string | null, 
+/**
+ * O título que quem clipou deu ao publicar.
+ */
+title: string | null, 
+/**
+ * A duração do rascunho, quando chegou.
+ */
+duration_ms: number | null, 
+/**
+ * Até quando o rascunho espera (Unix, em segundos), quando chegou.
+ */
+draft_until: number | null, requested_at: number, };
 
 /**
- * O que quem transmite manda ao terminar o envio: as medidas do vídeo (a API não decodifica) e a
- * capa, enviada antes como um anexo comum.
+ * O link do rascunho, para o editor.
+ */
+export type ClipDraftLink = { url: string, };
+
+/**
+ * O que quem transmite manda ao terminar o envio do rascunho (e quem clipou, ao publicar o
+ * trecho): as medidas do vídeo (a API não decodifica) e a capa, enviada antes como um anexo comum.
  */
 export type ClipReady = { width: number, height: number, duration_ms: number, thumbnail?: string, };
 
-export type ClipStatus = "requested" | "uploading" | "ready" | "failed";
+export type ClipStatus = "requested" | "uploading" | "draft" | "publishing" | "ready" | "failed" | "discarded";
 
 /**
- * O link de envio que [`start_upload`] devolve.
+ * O link de envio que [`start_upload`] e [`publish_upload`] devolvem.
  */
 export type ClipUpload = { clip: Clip, 
 /**
- * O `PUT` do MP4 vai para este endereço (o R2), sem o token da API.
+ * O `PUT` do MP4 vai para este endereço (a pasta dos rascunhos, ou o R2 no `publish`), sem o
+ * token da API.
  */
 url: string, max_bytes: number, };
 
@@ -823,6 +841,15 @@ status: Shown, };
 export type Preset = "person" | "group" | "custom";
 
 /**
+ * O que quem clipou manda ao publicar: as medidas do trecho, a capa e o título.
+ */
+export type PublishClipRequest = { width: number, height: number, duration_ms: number, thumbnail?: string, 
+/**
+ * Até 100 letras; vazio fica sem.
+ */
+title?: string, };
+
+/**
  * Uma reação: o emoji e quem reagiu com ele.
  */
 export type Reaction = { 
@@ -925,7 +952,7 @@ by_name: string, } | { "type": "voice.disconnected", by: string, by_name: string
 /**
  * A sala de voz do grupo ou a conversa da ligação.
  */
-channel_id: string, } | { "type": "clip.requested", clip: Clip, } | { "type": "clip.updated", clip: Clip, } | { "type": "clips.full", used_bytes: number, max_bytes: number, } | { "type": "channel.state", channel_id: string, state: ReadState, } | { "type": "call.ringing", call: CallView, } | { "type": "call.accepted", call: CallView, } | { "type": "call.ended", call_id: string, channel_id: string, outcome: CallOutcome, duration: number | null, };
+channel_id: string, } | { "type": "clip.requested", clip: Clip, } | { "type": "clip.updated", clip: Clip, } | { "type": "clip.progress", id: string, received: number, total: number, } | { "type": "clips.full", used_bytes: number, max_bytes: number, } | { "type": "channel.state", channel_id: string, state: ReadState, } | { "type": "call.ringing", call: CallView, } | { "type": "call.accepted", call: CallView, } | { "type": "call.ended", call_id: string, channel_id: string, outcome: CallOutcome, duration: number | null, };
 
 export type ServerStatus = { api: ApiStatus, livekit: LiveKitStatus, 
 /**

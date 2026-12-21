@@ -87,6 +87,9 @@ pub struct AppState {
     /// O bucket dos clipes no R2 (ADR 0040). `None` sem as variáveis `R2_*`: os clipes ficam
     /// desligados (503).
     pub clips: Option<Arc<clips::ClipStorage>>,
+    /// A pasta dos rascunhos dos clipes, no disco do servidor (`clip-drafts/` na pasta dos dados):
+    /// o clipe chega aqui e espera quem clipou escolher o trecho. Ligada junto com `clips`.
+    pub clip_drafts: Option<Arc<clips::ClipStorage>>,
     /// O teto do espaço dos clipes (`CLIPS_MAX_BYTES`, padrão 9 GB).
     pub clips_space: u64,
     /// Quando o dono foi avisado do espaço dos clipes cheio (no máximo uma vez por dia).
@@ -120,6 +123,7 @@ impl AppState {
                 key
             }),
             clips: clips::ClipStorage::from_env().map(Arc::new),
+            clip_drafts: None,
             clips_space: clips::space_from_env(),
             clips_alerted_at: Arc::new(std::sync::atomic::AtomicI64::new(0)),
         }
@@ -149,7 +153,7 @@ pub async fn maintain_files(state: &AppState) {
         eprintln!("limpeza das prévias: {error}");
     }
     if let Some(storage) = &state.clips {
-        match clips::sweep(&state.db, storage, now).await {
+        match clips::sweep(&state.db, storage, state.clip_drafts.as_deref(), now).await {
             Ok(0) => {}
             Ok(n) => println!("Clipes apagados do R2: {n}"),
             Err(error) => eprintln!("limpeza dos clipes: {error}"),
@@ -188,7 +192,7 @@ pub async fn maintain_files(state: &AppState) {
 /// Uma rodada dos prazos dos clipes (ADR 0040, decisão 12): o que passou do prazo vira `failed`,
 /// e quem clipou e quem transmite recebem o `clip.updated`.
 pub async fn watch_clips(state: &AppState) {
-    match clips::expire(&state.db, db::now()).await {
+    match clips::expire(&state.db, state.clip_drafts.as_deref(), db::now()).await {
         Ok(expired) => {
             for clip in expired {
                 routes::clips::notify(state, &clip);
@@ -292,6 +296,14 @@ pub fn app(state: AppState, policy: Arc<ClientPolicy>) -> Router {
         .route("/clips/{id}", get(routes::clips::get))
         .route("/clips/{id}/upload", post(routes::clips::upload))
         .route("/clips/{id}/ready", post(routes::clips::ready))
+        .route("/clips/drafts", get(routes::clips::my_drafts))
+        .route("/clips/{id}/draft", get(routes::clips::draft))
+        .route(
+            "/clips/{id}/publish-upload",
+            post(routes::clips::publish_upload),
+        )
+        .route("/clips/{id}/publish", post(routes::clips::publish))
+        .route("/clips/{id}/discard", post(routes::clips::discard))
         .route("/clips/{id}/fail", post(routes::clips::fail))
         .route("/sounds/{id}/reject", post(routes::sounds::reject))
         .route("/invites/{code}", get(routes::invites::preview))

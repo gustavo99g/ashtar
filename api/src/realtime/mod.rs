@@ -194,6 +194,16 @@ pub enum ServerEvent {
     /// transmite.
     #[serde(rename = "clip.updated")]
     ClipUpdated { clip: crate::clips::Clip },
+    /// O rascunho do clipe está chegando à pasta do servidor: só para quem clipou, a cada meio
+    /// segundo, para o editor mostrar o progresso.
+    #[serde(rename = "clip.progress")]
+    ClipProgress {
+        id: String,
+        #[ts(type = "number")]
+        received: u64,
+        #[ts(type = "number")]
+        total: u64,
+    },
     /// O espaço dos clipes chegou ao teto (ADR 0040): só para o dono, no máximo uma vez por dia.
     #[serde(rename = "clips.full")]
     ClipsFull {
@@ -263,6 +273,7 @@ impl ServerEvent {
             | Self::SoundPlayed { .. }
             | Self::ClipRequested { .. }
             | Self::ClipUpdated { .. }
+            | Self::ClipProgress { .. }
             | Self::ClipsFull { .. }
             | Self::ChannelsChanged { .. } => false,
         }
