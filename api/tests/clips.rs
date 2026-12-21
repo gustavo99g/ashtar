@@ -905,6 +905,54 @@ async fn o_rascunho_descartado_sai_da_pasta() {
 }
 
 #[tokio::test]
+async fn descartar_enquanto_chega_nao_deixa_o_arquivo_para_tras() {
+    let ctx = setup().await;
+    let (ana, _) = in_room(&ctx).await;
+    let (_, clip) = request(&ctx, &ana, &ctx.owner.id, 120).await;
+    let id = clip["id"].as_str().unwrap().to_owned();
+    call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/upload"),
+        &ctx.owner_token,
+        None,
+    )
+    .await;
+    let (status, gone) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/discard"),
+        &ana,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(gone["status"], "discarded");
+    // O `PUT` de quem transmite termina depois do descarte; o `ready` é recusado.
+    let key = format!("drafts/{id}.mp4");
+    drafts(&ctx).put_for_test(&key, 8_000_000);
+    let (status, _) = call(
+        &ctx,
+        "POST",
+        &format!("/api/clips/{id}/ready"),
+        &ctx.owner_token,
+        Some(json!({ "width": 1920, "height": 1080, "duration_ms": 120_000 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    // A limpeza apaga o que chegou.
+    api::clips::sweep(
+        &ctx.db,
+        storage(&ctx),
+        Some(drafts(&ctx)),
+        now() + api::clips::UPLOAD_SECS + 1,
+    )
+    .await
+    .unwrap();
+    assert!(!drafts(&ctx).contains_for_test(&key));
+}
+
+#[tokio::test]
 async fn o_rascunho_vence_em_24_horas() {
     let ctx = setup().await;
     let (ana, _) = in_room(&ctx).await;

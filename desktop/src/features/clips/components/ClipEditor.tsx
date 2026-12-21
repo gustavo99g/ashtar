@@ -122,6 +122,7 @@ function EditorBody({
 	const ready = clip?.status === "draft" || clip?.status === "publishing";
 	const link = useDraftLink(clip?.id ?? "", ready);
 	const video = useRef<HTMLVideoElement>(null);
+	const relinked = useRef(false);
 	const [durationMs, setDurationMs] = useState(0);
 	const [selection, setSelection] = useState<Selection | null>(null);
 	const [playhead, setPlayhead] = useState(0);
@@ -296,6 +297,13 @@ function EditorBody({
 								preload="auto"
 								playsInline
 								onLoadedMetadata={loaded}
+								// O link vale 1 h e mora na memória da API: um reinício dela o
+								// derruba. Um link novo faz o vídeo voltar.
+								onError={() => {
+									if (relinked.current) return;
+									relinked.current = true;
+									void link.refetch();
+								}}
 								onPause={() => setPlaying(false)}
 								className="size-full object-contain"
 							>

@@ -87,7 +87,7 @@ function DraftRow({
 			? Math.round((progress.received / progress.total) * 100)
 			: null;
 	const status = arriving
-		? `chegando do PC de ${name}…${percent === null ? "" : ` ${percent}%`}`
+		? `chegando ${clip.device_id ? "do aparelho" : "do PC"} de ${name}…${percent === null ? "" : ` ${percent}%`}`
 		: expiresLabel(clip.draft_until, now);
 
 	return (

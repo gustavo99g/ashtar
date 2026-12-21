@@ -49,7 +49,7 @@ export function handleClipsRealtime(
 			if (clip.clipper_id !== clip.streamer_id) {
 				toast.add({
 					title: `${nameOf(queryClient, clip.clipper_id)} clipou sua transmissão`,
-					description: "Ela escolhe o trecho antes de publicar no #clipes.",
+					description: "Quem clipou escolhe o trecho antes de publicar no #clipes.",
 					data: { compact: true },
 				});
 			}

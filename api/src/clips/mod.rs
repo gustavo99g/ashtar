@@ -797,7 +797,11 @@ pub async fn discard(
         .bind(id)
         .execute(db)
         .await?;
-    remove_draft(db, drafts, id, row.draft_key.as_deref()).await;
+    // Chegando, o `PUT` de quem transmite ainda pode gravar o arquivo depois daqui: a chave fica,
+    // e a limpeza apaga o que sobrar.
+    if matches!(row.clip.status, ClipStatus::Draft | ClipStatus::Publishing) {
+        remove_draft(db, drafts, id, row.draft_key.as_deref()).await;
+    }
     find(db, id).await?.ok_or_else(not_found)
 }
 
