@@ -11,6 +11,8 @@
 pub mod audio;
 pub mod buffer;
 pub mod mux;
+pub mod remote;
+pub mod trim;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

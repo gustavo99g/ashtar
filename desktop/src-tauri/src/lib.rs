@@ -177,6 +177,7 @@ pub fn run(log_file: logging::LateFile) {
             commands::clips::clip_cut,
             commands::clips::clip_upload,
             commands::clips::clip_discard,
+            commands::clips::clip_trim,
             commands::screenshot::screenshot_source,
             commands::screenshot::screenshot_image,
             commands::screenshot::open_screenshot_dir,

@@ -1,8 +1,10 @@
 //! Os clipes da transmissão (ADR 0040): o app de quem transmite corta o trecho e manda para o R2.
 //!
 //! O fluxo é do frontend (`features/clips/`): ele recebe o `clip.requested`, chama o
-//! [`clip_cut`], pede o link de envio à API e chama o [`clip_upload`]. O arquivo cortado fica numa
-//! pasta temporária e sai depois do envio, dê certo ou não.
+//! [`clip_cut`], pede o link de envio à API e chama o [`clip_upload`]; o rascunho vai para a
+//! pasta do servidor. No editor, o app de quem clipou chama o [`clip_trim`] com o trecho
+//! escolhido e o [`clip_upload`] com o link do R2. O arquivo cortado fica numa pasta temporária e
+//! sai depois do envio, dê certo ou não.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -61,11 +63,7 @@ pub async fn clip_cut(seconds: u32) -> Result<ClipCutDone, AppError> {
         AppError::Internal("não há transmissão com o encoder da placa para clipar".into())
     })?;
     run_blocking(move || {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let dir = out_dir();
-        std::fs::create_dir_all(&dir)
-            .map_err(|error| AppError::Internal(format!("pasta dos clipes: {error}")))?;
-        let path = dir.join(format!("{}.mp4", NEXT.fetch_add(1, Ordering::Relaxed)));
+        let path = next_out()?;
         let cut = recorder.cut(seconds, &path)?;
         let cover = match platform::capture_still(recorder.source())
             .and_then(|(bgra, w, h)| Shot::from_bgra(&bgra, w, h)?.jpeg(COVER_WIDTH))
@@ -83,6 +81,82 @@ pub async fn clip_cut(seconds: u32) -> Result<ClipCutDone, AppError> {
             height: cut.written.height,
             duration_ms: cut.written.duration_ms,
             cover,
+        })
+    })
+    .await
+}
+
+/// O trecho que quem clipou escolheu, para o `POST /api/clips/{id}/publish`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipTrimDone {
+    /// O MP4, para o [`clip_upload`].
+    pub path: String,
+    pub size: u64,
+    pub width: u32,
+    pub height: u32,
+    pub duration_ms: i64,
+}
+
+/// Um arquivo novo na pasta dos clipes cortados.
+fn next_out() -> Result<PathBuf, AppError> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let dir = out_dir();
+    std::fs::create_dir_all(&dir)
+        .map_err(|error| AppError::Internal(format!("pasta dos clipes: {error}")))?;
+    Ok(dir.join(format!("{}.mp4", NEXT.fetch_add(1, Ordering::Relaxed))))
+}
+
+/// O link do rascunho só pode ser da API (a pasta do servidor) ou https.
+fn clip_link_ok(url: &str) -> bool {
+    url.starts_with("https://") || crate::api::is_local_clip_link(url)
+}
+
+/// Corta `start_ms..end_ms` do rascunho em `url` (o link do `GET /api/clips/{id}/draft`), sem
+/// recodificar: baixa só o trecho e o índice do MP4.
+#[tauri::command]
+pub async fn clip_trim(url: String, start_ms: u64, end_ms: u64) -> Result<ClipTrimDone, AppError> {
+    if !clip_link_ok(&url) {
+        return Err(AppError::Internal("link do rascunho inválido".into()));
+    }
+    if end_ms > 10 * 60 * 1000 || end_ms < start_ms + clips::trim::MIN_MS {
+        return Err(AppError::Internal(format!(
+            "trecho inválido: {start_ms}..{end_ms} ms"
+        )));
+    }
+    let client = upload_client()?.clone();
+    run_blocking(move || {
+        let path = next_out()?;
+        let remote = clips::remote::RemoteFile::open(client, url)
+            .map_err(|error| AppError::Internal(error.to_string()))?;
+        let size = remote.size();
+        let mut source = std::io::BufReader::with_capacity(64 * 1024, remote);
+        let result = clips::trim::trim(&mut source, size, start_ms, end_ms, &path);
+        let fetched = source.get_ref().fetched;
+        let trimmed = match result {
+            Ok(trimmed) => trimmed,
+            Err(error) => {
+                let _ = std::fs::remove_file(&path);
+                return Err(error);
+            }
+        };
+        let out = std::fs::metadata(&path)
+            .map_err(|error| AppError::Internal(format!("o clipe sumiu: {error}")))?
+            .len();
+        tracing::info!(
+            target: "media",
+            inicio_ms = start_ms,
+            fim_ms = end_ms,
+            baixado = fetched,
+            bytes = out,
+            "rascunho cortado"
+        );
+        Ok(ClipTrimDone {
+            path: path.to_string_lossy().into_owned(),
+            size: out,
+            width: trimmed.width,
+            height: trimmed.height,
+            duration_ms: trimmed.duration_ms,
         })
     })
     .await
@@ -182,7 +256,7 @@ fn cut_file(path: String) -> Result<PathBuf, AppError> {
 #[tauri::command]
 pub async fn clip_upload(path: String, url: String) -> Result<(), AppError> {
     let path = cut_file(path)?;
-    if !url.starts_with("https://") && !crate::api::is_local_clip_link(&url) {
+    if !clip_link_ok(&url) {
         return Err(AppError::Internal("link de envio inválido".into()));
     }
     let result = put(&path, &url).await;
@@ -225,6 +299,13 @@ mod tests {
             tauri::async_runtime::block_on(clip_upload(inside, "http://example.com/x".into()));
         assert!(result.is_err());
         let result = tauri::async_runtime::block_on(clip_discard("/etc/passwd".into()));
+        assert!(result.is_err());
+        // O corte só lê da API ou de https.
+        let result =
+            tauri::async_runtime::block_on(clip_trim("file:///etc/passwd".into(), 0, 5_000));
+        assert!(result.is_err());
+        let result =
+            tauri::async_runtime::block_on(clip_trim("https://example.com/x".into(), 4_000, 4_500));
         assert!(result.is_err());
     }
 }
