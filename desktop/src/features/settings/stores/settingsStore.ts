@@ -59,20 +59,6 @@ export const DEFAULT_ROOM_SOUNDS: RoomSoundPrefs = {
 	cameraOff: true,
 };
 
-/** As durações do clipe da transmissão (v1.1, decisão 8), em segundos. */
-export const CLIP_SECONDS = [30, 60, 120] as const;
-
-export type ClipSeconds = (typeof CLIP_SECONDS)[number];
-
-/** O clipe padrão: 1 min. */
-export const DEFAULT_CLIP_SECONDS: ClipSeconds = 60;
-
-export function readClipSeconds(value: unknown): ClipSeconds {
-	return CLIP_SECONDS.includes(value as ClipSeconds)
-		? (value as ClipSeconds)
-		: DEFAULT_CLIP_SECONDS;
-}
-
 /** O volume dos sons do Ashtar (v0.6): de 0 a 100%, para todos os sons do app. */
 export const DEFAULT_SOUND_VOLUME = 100;
 
@@ -126,9 +112,6 @@ interface SettingsState {
 	/** "Salvar prints no computador" (v0.8): além da área de transferência, um PNG em Imagens\Ashtar. */
 	saveScreenshots: boolean;
 	setSaveScreenshots: (save: boolean) => void;
-	/** Quanto o botão Clipar e o atalho pegam (v1.1): 30 s, 1 min ou 2 min. */
-	clipSeconds: ClipSeconds;
-	setClipSeconds: (seconds: ClipSeconds) => void;
 	setSoundVolume: (volume: number) => void;
 	setTheme: (theme: ThemeId) => void;
 	setRoomSound: (id: RoomSoundId, enabled: boolean) => void;
@@ -168,9 +151,6 @@ export const useSettingsStore = create<SettingsState>()(
 			soundVolume: DEFAULT_SOUND_VOLUME,
 			saveScreenshots: false,
 			setSaveScreenshots: (saveScreenshots) => set({ saveScreenshots }),
-			clipSeconds: DEFAULT_CLIP_SECONDS,
-			setClipSeconds: (seconds) =>
-				set({ clipSeconds: readClipSeconds(seconds) }),
 			setSoundVolume: (volume) => set({ soundVolume: readSoundVolume(volume) }),
 			setTheme: (theme) => set({ theme }),
 			setRoomSound: (id, enabled) =>
@@ -196,7 +176,6 @@ export const useSettingsStore = create<SettingsState>()(
 				roomSounds: state.roomSounds,
 				soundVolume: state.soundVolume,
 				saveScreenshots: state.saveScreenshots,
-				clipSeconds: state.clipSeconds,
 			}),
 			// Um tema que saiu do app (ou um valor estranho no disco) volta para o padrão. Quem vem
 			// de antes da 0.3.10 não tem as chaves de notificação: entram ligadas. O "perguntar antes de
@@ -211,7 +190,6 @@ export const useSettingsStore = create<SettingsState>()(
 							roomSounds?: unknown;
 							soundVolume?: unknown;
 							saveScreenshots?: unknown;
-							clipSeconds?: unknown;
 					  }
 					| undefined;
 				return {
@@ -229,7 +207,6 @@ export const useSettingsStore = create<SettingsState>()(
 					roomSounds: readRoomSounds(saved?.roomSounds),
 					soundVolume: readSoundVolume(saved?.soundVolume),
 					saveScreenshots: saved?.saveScreenshots === true,
-					clipSeconds: readClipSeconds(saved?.clipSeconds),
 				};
 			},
 		},

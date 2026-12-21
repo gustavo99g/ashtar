@@ -18,7 +18,29 @@ export function clipCut(seconds: number) {
 	return call<ClipCutDone>("clip_cut", { seconds });
 }
 
-/** Manda o MP4 cortado para o link do R2 (a 2 MB/s) e apaga o arquivo, dê certo ou não. */
+/** O trecho que quem clipou escolheu no editor, com o que o `POST /api/clips/{id}/publish` pede. */
+export interface ClipTrimDone {
+	/** O MP4 numa pasta temporária, para o `clipUpload`. */
+	path: string;
+	size: number;
+	width: number;
+	height: number;
+	durationMs: number;
+}
+
+/**
+ * Corta `startMs..endMs` do rascunho em `url` sem recodificar: baixa só o trecho, começa no
+ * keyframe de antes e marca o início exato na lista de edição do MP4.
+ */
+export function clipTrim(url: string, startMs: number, endMs: number) {
+	return call<ClipTrimDone>("clip_trim", {
+		url,
+		startMs: Math.round(startMs),
+		endMs: Math.round(endMs),
+	});
+}
+
+/** Manda o MP4 cortado para o link de envio (a 2 MB/s) e apaga o arquivo, dê certo ou não. */
 export function clipUpload(path: string, url: string) {
 	return call<void>("clip_upload", { path, url });
 }

@@ -10,11 +10,10 @@ import {
 	type ScreenShareController,
 	shareOwner,
 } from "@/features/screen-share";
-import { useSettingsStore } from "@/features/settings";
 import { personName, screenshotTarget } from "./screenshot";
 import { useRoomView } from "./stores/roomViewStore";
 
-/** Pede o clipe. Devolve se a API aceitou. */
+/** Pede o clipe dos últimos 2 min (o editor fica em Rascunhos). Devolve se a API aceitou. */
 export async function takeClip(
 	room: Room | null,
 	controller: ScreenShareController | null,
@@ -28,9 +27,8 @@ export async function takeClip(
 		me,
 	);
 	if (!target) return false;
-	const seconds = useSettingsStore.getState().clipSeconds;
 	if (target.kind === "own") {
-		return requestClip(me, seconds, "da sua transmissão");
+		return (await requestClip(me, "da sua transmissão")) !== null;
 	}
 	const owner = shareOwner(target.ownerId);
 	const device = deviceOfShareKey(target.ownerId) ?? undefined;
@@ -38,5 +36,5 @@ export async function takeClip(
 		owner === me && device
 			? "da tela do seu aparelho"
 			: `de ${personName(room, owner)}`;
-	return requestClip(owner, seconds, whose, device);
+	return (await requestClip(owner, whose, device)) !== null;
 }

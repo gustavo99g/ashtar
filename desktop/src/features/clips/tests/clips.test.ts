@@ -9,19 +9,40 @@ import {
 	createClip,
 	failClip,
 	finishClip,
+	getClipDraft,
+	publishClip,
+	startClipPublish,
 	startClipUpload,
 	uploadFile,
 } from "@/lib/api";
-import { clipCut, clipDiscard, clipUpload } from "@/lib/tauri/commands";
+import {
+	clipCut,
+	clipDiscard,
+	clipTrim,
+	clipUpload,
+} from "@/lib/tauri/commands";
 import {
 	base64Blob,
 	clipLabel,
+	clippedLabel,
+	clock,
+	expiresLabel,
 	failureReason,
 	formatGigabytes,
+	lengthLabel,
+	moveEdge,
 	requestErrorMessage,
+	suggestedSelection,
 } from "../model/clip";
+import { publishDraft } from "../publish";
+import { clipKeys, rememberClip } from "../queries";
 import { handleClipsRealtime } from "../realtime";
 import { requestClip } from "../request";
+import {
+	closeClipEditor,
+	openClipEditor,
+	useClipEditorStore,
+} from "../stores/editorStore";
 import { produceClip } from "../streamer";
 
 vi.mock("@/components/ui/toast", () => ({ toast: { add: vi.fn() } }));
@@ -32,12 +53,16 @@ vi.mock("@/lib/api", async (importOriginal) => ({
 	finishClip: vi.fn(),
 	failClip: vi.fn(),
 	uploadFile: vi.fn(),
+	getClipDraft: vi.fn(),
+	startClipPublish: vi.fn(),
+	publishClip: vi.fn(),
 }));
 vi.mock("@/lib/tauri/commands", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/tauri/commands")>()),
 	clipCut: vi.fn(),
 	clipUpload: vi.fn(),
 	clipDiscard: vi.fn(),
+	clipTrim: vi.fn(),
 }));
 
 function clip(patch: Partial<Clip> = {}): Clip {
@@ -50,6 +75,9 @@ function clip(patch: Partial<Clip> = {}): Clip {
 		reason: null,
 		message_id: null,
 		device_id: null,
+		title: null,
+		duration_ms: null,
+		draft_until: null,
 		requested_at: 0,
 		...patch,
 	};
@@ -86,6 +114,22 @@ beforeEach(() => {
 	vi.mocked(clipDiscard).mockResolvedValue(undefined);
 	vi.mocked(finishClip).mockResolvedValue(clip({ status: "ready" }));
 	vi.mocked(failClip).mockResolvedValue(clip({ status: "failed" }));
+	vi.mocked(getClipDraft).mockResolvedValue({ url: "https://ashtar.test/rascunho" });
+	vi.mocked(clipTrim).mockResolvedValue({
+		path: "/tmp/ashtar-clipes/1-saida/1.mp4",
+		size: 5000,
+		width: 1920,
+		height: 1080,
+		durationMs: 35_000,
+	});
+	vi.mocked(startClipPublish).mockResolvedValue({
+		clip: clip({ status: "publishing" }),
+		url: "https://r2.example/trecho",
+		max_bytes: 250 * 1024 * 1024,
+	});
+	vi.mocked(publishClip).mockResolvedValue(clip({ status: "ready" }));
+	closeClipEditor();
+	useClipEditorStore.setState({ progress: {} });
 });
 
 describe("o modelo dos clipes", () => {
@@ -109,6 +153,43 @@ describe("o modelo dos clipes", () => {
 		expect(failureReason(null)).toBe("Não deu para fazer o clipe.");
 	});
 
+	it("mostra os tempos do editor", () => {
+		expect(clock(62_400)).toBe("1:02");
+		expect(clock(0)).toBe("0:00");
+		expect(lengthLabel(35_000)).toBe("35 s");
+		expect(lengthLabel(8_540)).toBe("8,5 s");
+		expect(lengthLabel(65_000)).toBe("1:05");
+		const now = 1_000_000_000;
+		expect(expiresLabel(now / 1000 + 23 * 3600 + 120, now)).toBe("some em 23 h");
+		expect(expiresLabel(now / 1000 + 40 * 60, now)).toBe("some em 40 min");
+		expect(expiresLabel(null, now)).toBeNull();
+		expect(clippedLabel(now / 1000 - 20, now)).toBe("clipado agora");
+		expect(clippedLabel(now / 1000 - 4 * 60, now)).toBe("clipado há 4 min");
+		expect(clippedLabel(now / 1000 - 2 * 3600, now)).toBe("clipado há 2 h");
+	});
+
+	it("sugere os últimos 30 s e as alças não se cruzam", () => {
+		expect(suggestedSelection(120_000)).toEqual({ start: 90_000, end: 120_000 });
+		expect(suggestedSelection(20_000)).toEqual({ start: 0, end: 20_000 });
+		const selection = { start: 47_000, end: 82_000 };
+		expect(moveEdge(selection, "start", 81_500, 120_000)).toEqual({
+			start: 81_000,
+			end: 82_000,
+		});
+		expect(moveEdge(selection, "end", 200_000, 120_000)).toEqual({
+			start: 47_000,
+			end: 120_000,
+		});
+		expect(moveEdge(selection, "start", -5, 120_000)).toEqual({
+			start: 0,
+			end: 82_000,
+		});
+		expect(moveEdge(selection, "end", 10_000, 120_000)).toEqual({
+			start: 47_000,
+			end: 48_000,
+		});
+	});
+
 	it("converte base64 e mostra GB com vírgula", async () => {
 		const blob = base64Blob(btoa("abc"), "image/jpeg");
 		expect(blob.type).toBe("image/jpeg");
@@ -118,21 +199,22 @@ describe("o modelo dos clipes", () => {
 });
 
 describe("pedir o clipe", () => {
-	it("manda quem transmite e a duração", async () => {
-		vi.mocked(createClip).mockResolvedValue(clip());
-		expect(await requestClip("bia", 60, "de Bia")).toBe(true);
-		expect(createClip).toHaveBeenCalledWith({ streamer_id: "bia", seconds: 60 });
+	it("pede sempre os últimos 2 min", async () => {
+		const created = clip();
+		vi.mocked(createClip).mockResolvedValue(created);
+		expect(await requestClip("bia", "de Bia")).toBe(created);
+		expect(createClip).toHaveBeenCalledWith({ streamer_id: "bia", seconds: 120 });
 		expect(toast.add).toHaveBeenCalledWith(
-			expect.objectContaining({ title: "Clipando 1 min de Bia" }),
+			expect.objectContaining({ title: "Clipando 2 min de Bia" }),
 		);
 	});
 
 	it("na tela de um aparelho, manda o aparelho", async () => {
 		vi.mocked(createClip).mockResolvedValue(clip({ device_id: "odin" }));
-		expect(await requestClip("bia", 30, undefined, "odin")).toBe(true);
+		expect(await requestClip("bia", undefined, "odin")).not.toBeNull();
 		expect(createClip).toHaveBeenCalledWith({
 			streamer_id: "bia",
-			seconds: 30,
+			seconds: 120,
 			device_id: "odin",
 		});
 	});
@@ -141,10 +223,75 @@ describe("pedir o clipe", () => {
 		vi.mocked(createClip).mockRejectedValue(
 			new ApiError({ kind: "too_many_clips", status: 429, message: "x" }),
 		);
-		expect(await requestClip("bia", 30)).toBe(false);
+		expect(await requestClip("bia")).toBeNull();
 		expect(toast.add).toHaveBeenCalledWith(
 			expect.objectContaining({ title: "Não deu para clipar" }),
 		);
+	});
+});
+
+describe("publicar o trecho", () => {
+	const selection = { start: 47_000, end: 82_000 };
+
+	it("corta, sobe a capa e o trecho e publica com o título", async () => {
+		const steps: string[] = [];
+		const done = await publishDraft({
+			clip: clip({ status: "draft" }),
+			selection,
+			title: "  o clutch  ",
+			cover: new Blob(["jpeg"], { type: "image/jpeg" }),
+			onStep: (step) => steps.push(step),
+		});
+		expect(done.status).toBe("ready");
+		expect(getClipDraft).toHaveBeenCalledWith("c1");
+		expect(clipTrim).toHaveBeenCalledWith("https://ashtar.test/rascunho", 47_000, 82_000);
+		expect(startClipPublish).toHaveBeenCalledWith("c1");
+		expect(clipUpload).toHaveBeenCalledWith(
+			"/tmp/ashtar-clipes/1-saida/1.mp4",
+			"https://r2.example/trecho",
+		);
+		expect(publishClip).toHaveBeenCalledWith("c1", {
+			width: 1920,
+			height: 1080,
+			duration_ms: 35_000,
+			thumbnail: "capa",
+			title: "o clutch",
+		});
+		expect(steps).toEqual(["cutting", "sending", "posting"]);
+	});
+
+	it("sem título e sem capa, publica mesmo assim", async () => {
+		await publishDraft({ clip: clip({ status: "draft" }), selection, title: " ", cover: null });
+		expect(uploadFile).not.toHaveBeenCalled();
+		expect(publishClip).toHaveBeenCalledWith("c1", {
+			width: 1920,
+			height: 1080,
+			duration_ms: 35_000,
+			thumbnail: undefined,
+		});
+	});
+
+	it("uma falha no envio apaga o corte e volta o erro", async () => {
+		vi.mocked(clipUpload).mockRejectedValue({ message: "o envio do clipe caiu" });
+		await expect(
+			publishDraft({ clip: clip({ status: "draft" }), selection, title: "", cover: null }),
+		).rejects.toEqual({ message: "o envio do clipe caiu" });
+		expect(publishClip).not.toHaveBeenCalled();
+		expect(clipDiscard).toHaveBeenCalledWith("/tmp/ashtar-clipes/1-saida/1.mp4");
+	});
+
+	it("um trecho grande demais não sobe", async () => {
+		vi.mocked(clipTrim).mockResolvedValue({
+			path: "/tmp/ashtar-clipes/1-saida/1.mp4",
+			size: 300 * 1024 * 1024,
+			width: 1920,
+			height: 1080,
+			durationMs: 35_000,
+		});
+		await expect(
+			publishDraft({ clip: clip({ status: "draft" }), selection, title: "", cover: null }),
+		).rejects.toThrow(/grande demais/);
+		expect(clipUpload).not.toHaveBeenCalled();
 	});
 });
 
@@ -244,24 +391,74 @@ describe("os eventos dos clipes", () => {
 		expect(toast.add).not.toHaveBeenCalled();
 	});
 
-	it("quem clipou vê o pronto e a falha; quem transmite, não", () => {
-		const ready = { type: "clip.updated", clip: clip({ status: "ready" }) } as const;
-		handleClipsRealtime(ready, queryClient("bia"));
+	it("quem clipou vê o rascunho pronto e a falha; quem transmite, não", () => {
+		const draft = { type: "clip.updated", clip: clip({ status: "draft" }) } as const;
+		handleClipsRealtime(draft, queryClient("bia"));
 		expect(toast.add).not.toHaveBeenCalled();
-		handleClipsRealtime(ready, queryClient("ana"));
+		handleClipsRealtime(draft, queryClient("ana"));
 		expect(toast.add).toHaveBeenCalledWith(
-			expect.objectContaining({ title: "Clipe pronto" }),
+			expect.objectContaining({
+				title: "Clipe pronto para editar",
+				actionProps: expect.objectContaining({ children: "Editar" }),
+			}),
 		);
+		const { actionProps } = vi.mocked(toast.add).mock.calls[0][0] as {
+			actionProps: { onClick: () => void };
+		};
+		actionProps.onClick();
+		expect(useClipEditorStore.getState().openId).toBe("c1");
 		handleClipsRealtime(
 			{
 				type: "clip.updated",
-				clip: clip({ status: "failed", reason: "A transmissão acabou." }),
+				clip: clip({ id: "c2", status: "failed", reason: "A transmissão acabou." }),
 			},
 			queryClient("ana"),
 		);
 		expect(toast.add).toHaveBeenLastCalledWith(
 			expect.objectContaining({ description: "A transmissão acabou." }),
 		);
+	});
+
+	it("com o editor aberto no clipe, não avisa", () => {
+		openClipEditor("c1");
+		handleClipsRealtime(
+			{ type: "clip.updated", clip: clip({ status: "draft" }) },
+			queryClient("ana"),
+		);
+		expect(toast.add).not.toHaveBeenCalled();
+	});
+
+	it("o progresso do rascunho vai para o editor", () => {
+		handleClipsRealtime(
+			{ type: "clip.progress", id: "c1", received: 52, total: 81 },
+			queryClient("ana"),
+		);
+		expect(useClipEditorStore.getState().progress.c1).toEqual({
+			received: 52,
+			total: 81,
+		});
+	});
+
+	it("a lista de rascunhos acompanha os clipes", () => {
+		const client = queryClient("ana");
+		client.setQueryData(clipKeys.drafts(), [clip({ id: "velho", status: "draft" })]);
+		rememberClip(client, clip({ status: "uploading" }));
+		expect(client.getQueryData<Clip[]>(clipKeys.drafts())?.map((c) => c.id)).toEqual([
+			"c1",
+			"velho",
+		]);
+		handleClipsRealtime(
+			{ type: "clip.updated", clip: clip({ status: "draft" }) },
+			client,
+		);
+		expect(client.getQueryData<Clip[]>(clipKeys.drafts())?.[0].status).toBe("draft");
+		handleClipsRealtime(
+			{ type: "clip.updated", clip: clip({ status: "ready" }) },
+			client,
+		);
+		expect(client.getQueryData<Clip[]>(clipKeys.drafts())?.map((c) => c.id)).toEqual([
+			"velho",
+		]);
 	});
 
 	it("o dono fica sabendo do espaço cheio", () => {

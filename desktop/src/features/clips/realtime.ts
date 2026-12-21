@@ -1,10 +1,12 @@
 /**
- * Os eventos dos clipes (ADR 0040):
+ * Os eventos dos clipes (ADR 0040 e a emenda do editor):
  *
- * - `clip.requested` chega só para quem transmite: o app corta e sobe (`streamer.ts`) e avisa
- *   "Fulano clipou sua transmissão" quando foi outra pessoa;
- * - `clip.updated` chega para quem clipou e para quem transmite: quem clipou vê o "Clipe pronto"
- *   ou o motivo da falha;
+ * - `clip.requested` chega só para quem transmite: o app corta os 2 min e manda o rascunho
+ *   (`streamer.ts`) e avisa "Fulano clipou sua transmissão" quando foi outra pessoa;
+ * - `clip.progress` chega só para quem clipou, enquanto o rascunho chega: a barra do editor;
+ * - `clip.updated` chega para quem clipou e para quem transmite: quem clipou vê a lista de
+ *   rascunhos em dia, o "Clipe pronto para editar" (se o editor não estiver aberto nele) ou o
+ *   motivo da falha;
  * - `clips.full` chega só para o dono, no máximo uma vez por dia.
  */
 import type { QueryClient } from "@tanstack/react-query";
@@ -12,7 +14,13 @@ import { toast } from "@/components/ui/toast";
 import { chatKeys } from "@/features/chat";
 import { identityKeys } from "@/features/identity";
 import type { MeResponse, Person, ServerEvent } from "@/lib/api";
-import { clipLabel, formatGigabytes } from "./model/clip";
+import { formatGigabytes } from "./model/clip";
+import { rememberClip } from "./queries";
+import {
+	openClipEditor,
+	setClipProgress,
+	useClipEditorStore,
+} from "./stores/editorStore";
 import { produceClip } from "./streamer";
 
 function myId(queryClient: QueryClient): string | null {
@@ -41,20 +49,33 @@ export function handleClipsRealtime(
 			if (clip.clipper_id !== clip.streamer_id) {
 				toast.add({
 					title: `${nameOf(queryClient, clip.clipper_id)} clipou sua transmissão`,
-					description: `Os últimos ${clipLabel(clip.seconds)} vão para o #clipes.`,
+					description: "Ela escolhe o trecho antes de publicar no #clipes.",
 					data: { compact: true },
 				});
 			}
 			break;
 		}
+		case "clip.progress":
+			setClipProgress(event.id, {
+				received: event.received,
+				total: event.total,
+			});
+			break;
 		case "clip.updated": {
 			const { clip } = event;
 			if (clip.clipper_id !== myId(queryClient)) return;
-			if (clip.status === "ready") {
+			rememberClip(queryClient, clip);
+			// O editor aberto nesse clipe já mostra tudo.
+			if (useClipEditorStore.getState().openId === clip.id) break;
+			if (clip.status === "draft") {
 				toast.add({
-					title: "Clipe pronto",
-					description: "Já está no #clipes.",
+					title: "Clipe pronto para editar",
+					description: `Os últimos 2 min da transmissão de ${nameOf(queryClient, clip.streamer_id)}. Só você vê até publicar.`,
 					data: { tone: "success" },
+					actionProps: {
+						children: "Editar",
+						onClick: () => openClipEditor(clip.id),
+					},
 				});
 			} else if (clip.status === "failed") {
 				toast.add({
