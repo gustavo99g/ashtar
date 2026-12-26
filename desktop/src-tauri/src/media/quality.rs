@@ -54,7 +54,7 @@ impl Quality {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::media::publisher::MAX_BITRATE_BPS;
+    use crate::media::target::MAX_BITRATE_BPS;
 
     #[test]
     fn le_os_nomes_enviados_pelo_frontend() {

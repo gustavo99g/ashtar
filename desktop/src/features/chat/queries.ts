@@ -312,6 +312,18 @@ export function appendMessages(
 	);
 }
 
+/**
+ * As mensagens daqui que entraram no histórico pela resposta do envio, e que o tempo real ainda não
+ * trouxe. Com ele fora, o que outra pessoa mandou logo antes não chegou: o `catchUp` não pode
+ * perguntar a partir delas, ou essas ficariam de fora para sempre.
+ */
+const unconfirmed = new Set<string>();
+
+/** O `message.created` chegou: tudo o que veio antes dela também. */
+export function confirmMessage(messageId: string): void {
+	unconfirmed.delete(messageId);
+}
+
 /** Todos os históricos em cache. */
 function cachedHistories(queryClient: QueryClient) {
 	return queryClient.getQueriesData<MessagePages>({
@@ -337,8 +349,10 @@ export async function catchUp(
 	await Promise.all(
 		cachedHistories(queryClient).map(async ([key, data]) => {
 			const channelId = key[2] as string;
-			const lastPage = data?.pages[data.pages.length - 1];
-			const newest = lastPage?.messages[lastPage.messages.length - 1];
+			const confirmed = (data?.pages ?? [])
+				.flatMap((page) => page.messages)
+				.filter((message) => !unconfirmed.has(message.id));
+			const newest = confirmed[confirmed.length - 1];
 			if (latest) {
 				if (!latest.has(channelId)) return;
 				if ((latest.get(channelId) ?? null) === (newest?.id ?? null)) return;
@@ -358,6 +372,7 @@ export async function catchUp(
 				} else {
 					appendMessages(queryClient, channelId, page.messages);
 				}
+				for (const message of page.messages) unconfirmed.delete(message.id);
 			} catch {
 				// Canal arquivado no meio, ou a rede de novo: a tela mostra o que tem.
 			}
@@ -481,6 +496,8 @@ async function deliver(
 			...(attachments.length > 0 ? { attachments } : {}),
 			...(pending.forward ? { forward: pending.forward } : {}),
 		});
+		// Com o `message.created` já recebido, a caixa de saída soltou a mensagem.
+		if (findPending(clientId)) unconfirmed.add(message.id);
 		appendMessages(queryClient, pending.channel_id, [message]);
 		removePending(clientId);
 	} catch (error) {

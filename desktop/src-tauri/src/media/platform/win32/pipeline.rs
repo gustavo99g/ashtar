@@ -126,18 +126,25 @@ static MEDIA_FOUNDATION: OnceLock<Result<(), String>> = OnceLock::new();
 impl Runtime {
     fn start() -> Result<Self, AppError> {
         wgc::init_thread();
-        let started = MEDIA_FOUNDATION.get_or_init(|| {
-            // SAFETY: sem pré-condições; roda uma vez, e o `MFShutdown` fica de fora de propósito
-            // (ver o `Runtime`).
-            unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) }
-                .map_err(|error| format!("{} ({:#010x})", error.message(), error.code().0))
-        });
-        if let Err(message) = started {
-            return Err(AppError::VideoCapture(format!("MFStartup: {message}")));
-        }
+        start_media_foundation()?;
         // SAFETY: sem pré-condições; casado com o `timeEndPeriod` do `Drop`.
         unsafe { timeBeginPeriod(1) };
         Ok(Self)
+    }
+}
+
+/// Inicia o Media Foundation no processo, se ainda não foi (uma vez só, ver o [`Runtime`]). O AAC
+/// dos clipes também usa.
+pub fn start_media_foundation() -> Result<(), AppError> {
+    let started = MEDIA_FOUNDATION.get_or_init(|| {
+        // SAFETY: sem pré-condições; roda uma vez, e o `MFShutdown` fica de fora de propósito
+        // (ver o `Runtime`).
+        unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) }
+            .map_err(|error| format!("{} ({:#010x})", error.message(), error.code().0))
+    });
+    match started {
+        Ok(()) => Ok(()),
+        Err(message) => Err(AppError::VideoCapture(format!("MFStartup: {message}"))),
     }
 }
 

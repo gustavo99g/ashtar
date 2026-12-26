@@ -242,6 +242,34 @@ O Ctrl+C para e mostra o resumo: a média e o pico de cada coluna, com a hora do
 de novo. Anote no `NOTES.md` o pico de `assinaturas_video`, o de `rede_saida_mbps` e o de `cpu_vps_pct` na mesma
 hora: é a conta de quanto cada pessoa assistindo custa.
 
+### Clipes (v1.1)
+
+Os clipes das transmissões (ADR 0040) vão direto do PC de quem transmite para um bucket próprio no R2; a VPS só
+guarda a mensagem e o registro. Uma vez:
+
+1. No painel da Cloudflare, em R2, crie o bucket `ashtar-clipes` e um token de API do R2 com "Object Read & Write"
+   só nesse bucket.
+2. No `api.env` da VPS (o mesmo ID de conta do backup):
+
+   ```bash
+   R2_ACCOUNT_ID=...          # o ID da conta, ou o endpoint inteiro (https://<ID>.r2.cloudflarestorage.com)
+   R2_ACCESS_KEY_ID=...       # do token novo
+   R2_SECRET_ACCESS_KEY=...
+   R2_CLIPS_BUCKET=ashtar-clipes
+   CLIPS_MAX_BYTES=9663676416 # opcional: o teto de todos os clipes (padrão 9 GB)
+   ```
+
+3. `docker compose up -d api` e `docker compose logs api`: a linha dos clipes diz se ficaram ligados.
+
+Sem essas variáveis, a API responde que os clipes não estão ligados, e o resto funciona igual. O plano gratuito do
+R2 tem 10 GB somando o backup: confira no painel quanto o backup já ocupa antes de mexer no teto. Cheio, a API
+recusa o clipe novo e avisa o dono no app (uma vez por dia); apagar a mensagem do clipe no #clipes libera o espaço
+na limpeza de hora em hora.
+
+Os rascunhos (os 2 min que chegam para o editor de quem clipou) ficam no disco da VPS, em `clip-drafts/` ao lado do
+banco, fora do backup: até 5 de até 250 MB por pessoa, por no máximo 24 horas. Publicado ou descartado, o rascunho sai
+na hora; vencido, sai na limpeza.
+
 ## Manutenção
 
 * **Atualizar a API:** rode o workflow e, na VPS, `docker compose pull api && docker compose up -d api`. Quem

@@ -307,7 +307,8 @@ function VideoAttachment({ file }: { file: FileView }) {
 		setLoading(true);
 		try {
 			const link = await fileLink(file.id);
-			setSrc(apiUrl(link.path));
+			// O clipe (ADR 0040) vem com o endereço inteiro do R2; o resto, com o caminho na API.
+			setSrc(link.url ?? apiUrl(link.path));
 			usePlaying.setState({ id: file.id });
 		} catch (error) {
 			toast.add({

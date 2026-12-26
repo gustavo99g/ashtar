@@ -33,6 +33,9 @@ da tela do computador se ela também estiver no ar. Se você sair da sala, a tra
   zerado antes (`GameAudio.kt`). Jogos que bloqueiam a captura saem sem som.
 - O nome da trilha segue o formato do app (`screen-share:{"t","q","s"}`), então quem assiste vê
   a qualidade e o horário como numa transmissão do computador.
+- Clipes (ADR 0040, desde a 0.2.0): um segundo encoder H.264 recebe os quadros da tela pelo GL e
+  um AAC o áudio do jogo; os últimos 2 minutos ficam no cache (`ClipRecorder.kt`). No ar, o
+  Transmissor pergunta os pedidos a cada 2 s (`ClipWorker.kt`), corta o MP4 e o envia a 2 MB/s.
 
 ## Atualizar sem desparear
 

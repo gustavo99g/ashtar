@@ -177,7 +177,11 @@ async fn o_ticket_abre_uma_conexao_so() {
     assert_eq!(ready["online"], json!([ctx.owner.id]));
     assert_eq!(
         ready["channels"],
-        json!([{ "channel_id": "geral", "last_message_id": null, "state": state(None, 0) }])
+        json!([
+            // O #clipes da migração 0021 (ADR 0040).
+            { "channel_id": "clipes", "last_message_id": null, "state": state(None, 0) },
+            { "channel_id": "geral", "last_message_id": null, "state": state(None, 0) },
+        ])
     );
 
     // O mesmo ticket de novo, um inventado e nenhum: 401 antes do upgrade.
@@ -215,12 +219,15 @@ async fn o_ready_traz_a_ultima_mensagem_de_cada_canal() {
     let (_, ready) = connect(&ctx, &ctx.owner_token).await;
     assert_eq!(
         ready["channels"],
-        // Quem escreveu já leu até a própria mensagem.
-        json!([{
-            "channel_id": "geral",
-            "last_message_id": sent["id"],
-            "state": state(sent["id"].as_str(), 0),
-        }])
+        // Quem escreveu já leu até a própria mensagem. O #clipes vem vazio.
+        json!([
+            { "channel_id": "clipes", "last_message_id": null, "state": state(None, 0) },
+            {
+                "channel_id": "geral",
+                "last_message_id": sent["id"],
+                "state": state(sent["id"].as_str(), 0),
+            },
+        ])
     );
     assert_eq!(ready["dms"], json!([]));
 }
@@ -239,7 +246,8 @@ async fn mudar_a_lista_de_canais_avisa_com_a_versao_nova() {
     .await;
     assert_eq!(status, 201, "{created}");
     let event = next_of(&mut socket, "channels.changed").await;
-    assert_eq!(event, json!({ "type": "channels.changed", "version": 2 }));
+    // A versão 2 é a da migração do #clipes (0021).
+    assert_eq!(event, json!({ "type": "channels.changed", "version": 3 }));
 
     // Arquivar duas vezes: só a primeira muda a lista e avisa.
     let path = format!("/api/channels/{}/archive", created["id"].as_str().unwrap());
@@ -252,7 +260,7 @@ async fn mudar_a_lista_de_canais_avisa_com_a_versao_nova() {
         204
     );
     let event = next_of(&mut socket, "channels.changed").await;
-    assert_eq!(event["version"], 3);
+    assert_eq!(event["version"], 4);
     socket.send(Message::text("ping")).await.unwrap();
     assert_eq!(next(&mut socket).await, json!({ "type": "pong" }));
 }
@@ -431,8 +439,13 @@ async fn o_ready_so_traz_as_conversas_da_pessoa() {
     assert_eq!(bia_ready["dms"], json!([]));
     // A conversa não aparece entre os canais de ninguém.
     for ready in [&kid_ready, &ana_ready, &bia_ready] {
-        assert_eq!(ready["channels"].as_array().unwrap().len(), 1);
-        assert_eq!(ready["channels"][0]["channel_id"], "geral");
+        let ids: Vec<&str> = ready["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["channel_id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["clipes", "geral"]);
     }
 }
 
@@ -721,6 +734,46 @@ async fn remover_fecha_com_4001_e_avisa_os_outros() {
     // Sem sessão, o app da Ana não ganha ticket novo.
     let (status, _) = post(&ctx, "/api/realtime/ticket", Some(&ana), json!({})).await;
     assert_eq!(status, 401);
+}
+
+#[tokio::test]
+async fn a_recuperacao_fecha_a_conexao_do_computador_antigo() {
+    let ctx = setup().await;
+    let ana = join(&ctx, "Ana", 2, false).await;
+    let (mut old_socket, ready) = connect(&ctx, &ana).await;
+
+    let response = ctx
+        .http
+        .post(format!(
+            "http://{}/api/members/{}/recovery-invite",
+            ctx.base,
+            user_id(&ready)
+        ))
+        .bearer_auth(&ctx.owner_token)
+        .send()
+        .await
+        .unwrap();
+    let invite: Value = response.json().await.unwrap();
+    let (status, _) = post(
+        &ctx,
+        "/api/auth/redeem",
+        None,
+        json!({ "code": invite["code"], "device_key": "09".repeat(32) }),
+    )
+    .await;
+    assert_eq!(status, 200);
+
+    let closed = loop {
+        match tokio::time::timeout(Duration::from_secs(2), old_socket.next())
+            .await
+            .expect("a conexão antiga continuou aberta")
+        {
+            Some(Ok(Message::Close(frame))) => break frame.unwrap(),
+            Some(Ok(_)) => continue,
+            other => panic!("esperava o fechamento: {other:?}"),
+        }
+    };
+    assert_eq!(closed.code, CloseCode::Library(4001));
 }
 
 fn signed(body: &str) -> String {

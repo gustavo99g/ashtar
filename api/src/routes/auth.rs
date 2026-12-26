@@ -21,6 +21,7 @@ use crate::identity::status::{self, Status};
 use crate::identity::users::Person;
 use crate::identity::{User, devices, invites, stream_devices, users};
 use crate::realtime::ServerEvent;
+use crate::voice;
 
 #[derive(Debug, Deserialize)]
 pub struct RedeemRequest {
@@ -108,6 +109,10 @@ pub struct MeResponse {
     pub can_approve_sounds: bool,
     /// Se as Configurações mostram Aparelhos de transmissão (ADR 0038).
     pub can_stream_from_device: bool,
+    /// Se o Clipar aparece nas transmissões (ADR 0040).
+    pub can_create_clips: bool,
+    /// Se pode apagar os clipes dos outros no #clipes (ADR 0040).
+    pub can_manage_clips: bool,
 }
 
 #[derive(Debug, Deserialize, TS)]
@@ -122,7 +127,7 @@ pub async fn redeem(
     State(state): State<AppState>,
     ApiJson(request): ApiJson<RedeemRequest>,
 ) -> Result<Json<SessionResponse>, ApiError> {
-    state.limiter.check()?;
+    let attempt = state.limiter.start()?;
     let result = invites::redeem(
         &state.db,
         &request.code,
@@ -132,7 +137,7 @@ pub async fn redeem(
     )
     .await;
     if matches!(result, Err(ApiError::InvalidInvite(_))) {
-        state.limiter.record_failure();
+        attempt.failed();
     }
     let invites::Redeemed {
         user,
@@ -144,6 +149,11 @@ pub async fn redeem(
         state.hub.publish(&ServerEvent::MemberJoined {
             person: Person::new(&user, None),
         });
+    } else {
+        // O computador antigo perdeu a sessão, mas a conexão aberta dele continuaria recebendo as
+        // mensagens, e a voz dele, na sala. Como no Desvincular: cai tudo agora.
+        state.hub.close_user(&user.id);
+        voice::kick_in_background(user.id.clone());
     }
     Ok(Json(SessionResponse {
         token,
@@ -322,6 +332,8 @@ async fn me_response(state: &AppState, user: &User) -> Result<MeResponse, ApiErr
         can_stream_from_device: effective
             .iter()
             .any(|(p, _)| *p == Permission::StreamFromDevice),
+        can_create_clips: effective.iter().any(|(p, _)| *p == Permission::CreateClips),
+        can_manage_clips: effective.iter().any(|(p, _)| *p == Permission::ManageClips),
     })
 }
 

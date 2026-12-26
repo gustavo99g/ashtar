@@ -119,6 +119,7 @@ mod tests {
                 "channel_members",
                 "channel_state",
                 "channels",
+                "clips",
                 "devices",
                 "emojis",
                 "files",

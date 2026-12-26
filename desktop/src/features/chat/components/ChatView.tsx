@@ -18,6 +18,7 @@ import {
 	useCanManageChannels,
 	useChannelLayout,
 } from "@/features/channels";
+import { DraftsButton } from "@/features/clips";
 import { type ChannelView, isApiError, type Layout } from "@/lib/api";
 import { usePeople } from "../queries";
 import { setDraft } from "../stores/draftStore";
@@ -79,6 +80,8 @@ export function ChatView({ channelId }: { channelId: string }) {
 				</h1>
 				<ChannelTopic channel={channel} />
 				<div className="ml-auto flex shrink-0 items-center gap-1 pl-2">
+					{/* Os rascunhos dos clipes de quem clipou (emenda da ADR 0040). */}
+					{channel.id === "clipes" && <DraftsButton />}
 					<PinsButton channelId={channel.id} canPin={canManage} />
 					<MediaButton channelId={channel.id} />
 					<SearchBox channelId={channel.id} />

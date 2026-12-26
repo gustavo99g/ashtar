@@ -30,4 +30,11 @@ class AshtarApiTest {
         assertEquals("na sala geral", Target("geral", "voice", "geral").label)
         assertEquals("na ligação com juju", Target("dm", "call", "juju").label)
     }
+
+    @Test
+    fun `os pedidos de clipe vêm da lista da API`() {
+        val text = """[{"id":"c1","seconds":60,"status":"requested","device_id":"odin"},{"id":"c2","seconds":30}]"""
+        assertEquals(listOf(PendingClip("c1", 60), PendingClip("c2", 30)), AshtarApi.parsePendingClips(text))
+        assertEquals(emptyList<PendingClip>(), AshtarApi.parsePendingClips(""))
+    }
 }

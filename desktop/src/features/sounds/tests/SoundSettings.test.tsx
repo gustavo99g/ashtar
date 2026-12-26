@@ -45,6 +45,8 @@ const me = (approve: boolean): MeResponse => ({
 	can_send_sounds: true,
 	can_approve_sounds: approve,
 	can_stream_from_device: false,
+	can_create_clips: false,
+	can_manage_clips: false,
 });
 
 const sound = (patch: Partial<Sound>): Sound => ({

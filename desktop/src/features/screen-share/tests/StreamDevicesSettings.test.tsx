@@ -49,6 +49,8 @@ function me(allowed: boolean): MeResponse {
 		can_send_sounds: true,
 		can_approve_sounds: true,
 		can_stream_from_device: allowed,
+		can_create_clips: false,
+		can_manage_clips: false,
 	};
 }
 

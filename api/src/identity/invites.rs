@@ -227,8 +227,8 @@ pub async fn create(
 }
 
 /// Cria um convite novo com o modelo escolhido na tela. Nos modelos fixos, a
-/// validade e os usos s\ão os daqui; "Do seu jeito" guarda `custom` mesmo que os
-/// n\úmeros sejam os de um modelo.
+/// validade e os usos são os daqui; "Do seu jeito" guarda `custom` mesmo que os
+/// números sejam os de um modelo.
 pub async fn create_new(
     db: &SqlitePool,
     actor: &User,
@@ -561,6 +561,16 @@ pub async fn redeem(
         )
         .bind(&user.id)
         .bind(super::permissions::Permission::SendSounds.key())
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+        // "Clipar transmissões" também (ADR 0040).
+        sqlx::query(
+            "INSERT OR IGNORE INTO user_permissions (user_id, permission, granted_at)
+             VALUES (?, ?, ?)",
+        )
+        .bind(&user.id)
+        .bind(super::permissions::Permission::CreateClips.key())
         .bind(now)
         .execute(&mut *tx)
         .await?;

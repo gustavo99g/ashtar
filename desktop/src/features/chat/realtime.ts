@@ -11,6 +11,7 @@ import {
 	appendMessages,
 	catchUp,
 	chatKeys,
+	confirmMessage,
 	dropMessage,
 	markAuthorRemoved,
 	replaceMessage,
@@ -37,6 +38,7 @@ export function handleChatRealtime(
 	switch (event.type) {
 		case "message.created":
 			appendMessages(queryClient, event.message.channel_id, [event.message]);
+			confirmMessage(event.message.id);
 			// Se foi daqui, a caixa de saída já pode soltar (a resposta do POST pode chegar depois).
 			removePending(event.message.client_id);
 			// Quem mandou parou de digitar.

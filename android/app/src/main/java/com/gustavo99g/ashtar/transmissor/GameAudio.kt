@@ -11,6 +11,9 @@ import java.nio.ByteBuffer
  * apps), mas nada do que ele grava é enviado.
  */
 class GameAudio(private val capturer: ScreenAudioCapturer) : AudioBufferCallback {
+    /** Recebe o áudio do jogo como sai para a sala: o buffer dos clipes ([ClipRecorder]). */
+    @Volatile var tap: ClipRecorder? = null
+
     override fun onBuffer(
         buffer: ByteBuffer,
         audioFormat: Int,
@@ -20,7 +23,9 @@ class GameAudio(private val capturer: ScreenAudioCapturer) : AudioBufferCallback
         captureTimeNs: Long,
     ): Long {
         silence(buffer, bytesRead)
-        return capturer.onBuffer(buffer, audioFormat, channelCount, sampleRate, bytesRead, captureTimeNs)
+        val time = capturer.onBuffer(buffer, audioFormat, channelCount, sampleRate, bytesRead, captureTimeNs)
+        tap?.onAudio(buffer, bytesRead, audioFormat, channelCount, sampleRate)
+        return time
     }
 
     fun release() {
