@@ -398,7 +398,6 @@ pub fn app(state: AppState, policy: Arc<ClientPolicy>) -> Router {
         .route("/games/detectable", get(routes::games::detectable))
         .route("/files/{id}", get(routes::files::download))
         .route("/files/{id}/link", post(routes::files::link))
-        .route("/files/{id}/stream", get(routes::files::stream))
         .layer(middleware::from_fn_with_state(
             timeout::REQUEST_TIMEOUT,
             timeout::limit,
@@ -465,6 +464,8 @@ pub fn app(state: AppState, policy: Arc<ClientPolicy>) -> Router {
             "/api/stream-devices/self/clips/{id}/fail",
             post(routes::clips::device_fail),
         )
+        // O `<video>` do app abre este link direto, sem o cabeçalho da versão: a assinatura confere.
+        .route("/api/files/{id}/stream", get(routes::files::stream))
         // Os clipes numa pasta, em desenvolvimento: o link leva o token, e o PUT vem do Rust.
         .route(
             "/api/clips/local/{token}",

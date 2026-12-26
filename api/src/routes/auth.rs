@@ -21,6 +21,7 @@ use crate::identity::status::{self, Status};
 use crate::identity::users::Person;
 use crate::identity::{User, devices, invites, stream_devices, users};
 use crate::realtime::ServerEvent;
+use crate::voice;
 
 #[derive(Debug, Deserialize)]
 pub struct RedeemRequest {
@@ -126,7 +127,7 @@ pub async fn redeem(
     State(state): State<AppState>,
     ApiJson(request): ApiJson<RedeemRequest>,
 ) -> Result<Json<SessionResponse>, ApiError> {
-    state.limiter.check()?;
+    let attempt = state.limiter.start()?;
     let result = invites::redeem(
         &state.db,
         &request.code,
@@ -136,7 +137,7 @@ pub async fn redeem(
     )
     .await;
     if matches!(result, Err(ApiError::InvalidInvite(_))) {
-        state.limiter.record_failure();
+        attempt.failed();
     }
     let invites::Redeemed {
         user,
@@ -148,6 +149,11 @@ pub async fn redeem(
         state.hub.publish(&ServerEvent::MemberJoined {
             person: Person::new(&user, None),
         });
+    } else {
+        // O computador antigo perdeu a sessão, mas a conexão aberta dele continuaria recebendo as
+        // mensagens, e a voz dele, na sala. Como no Desvincular: cai tudo agora.
+        state.hub.close_user(&user.id);
+        voice::kick_in_background(user.id.clone());
     }
     Ok(Json(SessionResponse {
         token,

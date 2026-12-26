@@ -126,11 +126,11 @@ pub async fn pair(
     State(state): State<AppState>,
     ApiJson(request): ApiJson<PairStreamDeviceRequest>,
 ) -> Result<Json<PairStreamDeviceResponse>, ApiError> {
-    state.limiter.check()?;
+    let attempt = state.limiter.start()?;
     let result =
         stream_devices::pair(&state.db, &request.code, request.name.as_deref(), now()).await;
     if result.is_err() {
-        state.limiter.record_failure();
+        attempt.failed();
     }
     let paired = result?;
     Ok(Json(PairStreamDeviceResponse {

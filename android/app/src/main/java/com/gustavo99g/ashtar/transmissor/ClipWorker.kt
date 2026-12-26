@@ -29,6 +29,8 @@ class ClipWorker(
     private val queue = Channel<Ready>(Channel.UNLIMITED)
 
     suspend fun run() = coroutineScope {
+        // Sobras de uma transmissão que parou com clipes na fila.
+        withContext(Dispatchers.IO) { outDir.deleteRecursively() }
         launch { for (ready in queue) send(ready) }
         while (isActive) {
             val pending = try {

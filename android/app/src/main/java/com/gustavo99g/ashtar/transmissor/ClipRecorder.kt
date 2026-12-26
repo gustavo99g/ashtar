@@ -78,6 +78,8 @@ class ClipRecorder(
         val h = frame.rotatedHeight and 1.inv()
         if (w <= 0 || h <= 0) return
         val target = synchronized(lock) {
+            // O fim pode ter passado entre a conferência de cima e aqui: não reabre o codificador.
+            if (released) return
             if (w != width || h != height) {
                 stopVideo()
                 // O que estava guardado tem outro tamanho: não dá para juntar no mesmo clipe.

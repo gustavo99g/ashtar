@@ -51,14 +51,49 @@ pub fn safe_name(name: &str) -> String {
         .map(|c| match c {
             '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
             c if c.is_control() => '_',
+            // Viram o sentido do texto: um "gpj.exe" apareceria como "exe.jpg".
+            '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' => '_',
             c => c,
         })
         .collect();
     let cleaned = cleaned.trim().trim_matches('.').trim();
     if cleaned.is_empty() {
-        "arquivo".to_owned()
+        return "arquivo".to_owned();
+    }
+    let (stem, ext) = split_extension(cleaned);
+    // O corte sai do meio, para o arquivo não perder a extensão. Uma "extensão" enorme é só texto.
+    let (stem, ext) = if ext.chars().count() > 20 {
+        (cleaned, "")
     } else {
-        cleaned.chars().take(180).collect()
+        (stem, ext)
+    };
+    let stem: String = stem
+        .chars()
+        .take(MAX_NAME - ext.chars().count())
+        .collect::<String>();
+    // `CON`, `NUL.txt`: o Windows abre o dispositivo, e não um arquivo com esse nome.
+    let device = stem.split('.').next().unwrap_or_default().trim_end();
+    let mark = if RESERVED.iter().any(|r| r.eq_ignore_ascii_case(device)) {
+        "_"
+    } else {
+        ""
+    };
+    format!("{mark}{stem}{ext}")
+}
+
+const MAX_NAME: usize = 180;
+
+/// Os nomes que o Windows guarda para dispositivos, com ou sem extensão.
+const RESERVED: [&str; 22] = [
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
+/// `foto.png` em `foto` e `.png`; sem ponto (ou só com o do começo), a extensão é vazia.
+fn split_extension(name: &str) -> (&str, &str) {
+    match name.rfind('.') {
+        Some(dot) if dot > 0 => name.split_at(dot),
+        _ => (name, ""),
     }
 }
 
@@ -68,10 +103,7 @@ pub fn free_path(dir: &Path, name: &str) -> PathBuf {
     if !first.exists() {
         return first;
     }
-    let (stem, ext) = match name.rfind('.') {
-        Some(dot) if dot > 0 => (&name[..dot], &name[dot..]),
-        _ => (name, ""),
-    };
+    let (stem, ext) = split_extension(name);
     (1..)
         .map(|n| dir.join(format!("{stem} ({n}){ext}")))
         .find(|path| !path.exists())
@@ -201,6 +233,24 @@ mod tests {
         assert_eq!(safe_name("a:b?.png"), "a_b_.png");
         assert_eq!(safe_name("  .. "), "arquivo");
         assert_eq!(safe_name("foto.png"), "foto.png");
+        assert_eq!(safe_name("foto\u{202E}gpj.exe"), "foto_gpj.exe");
+    }
+
+    #[test]
+    fn o_nome_comprido_fica_com_a_extensao() {
+        let name = safe_name(&format!("{}.mp4", "é".repeat(300)));
+        assert_eq!(name.chars().count(), 180);
+        assert!(name.ends_with("é.mp4"));
+        let odd = safe_name(&format!("a.{}", "b".repeat(300)));
+        assert_eq!(odd.chars().count(), 180);
+    }
+
+    #[test]
+    fn o_nome_de_dispositivo_ganha_um_risco() {
+        assert_eq!(safe_name("con"), "_con");
+        assert_eq!(safe_name("NUL.txt"), "_NUL.txt");
+        assert_eq!(safe_name("com1.tar.gz"), "_com1.tar.gz");
+        assert_eq!(safe_name("contas.txt"), "contas.txt");
     }
 
     #[test]

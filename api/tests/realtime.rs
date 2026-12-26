@@ -736,6 +736,46 @@ async fn remover_fecha_com_4001_e_avisa_os_outros() {
     assert_eq!(status, 401);
 }
 
+#[tokio::test]
+async fn a_recuperacao_fecha_a_conexao_do_computador_antigo() {
+    let ctx = setup().await;
+    let ana = join(&ctx, "Ana", 2, false).await;
+    let (mut old_socket, ready) = connect(&ctx, &ana).await;
+
+    let response = ctx
+        .http
+        .post(format!(
+            "http://{}/api/members/{}/recovery-invite",
+            ctx.base,
+            user_id(&ready)
+        ))
+        .bearer_auth(&ctx.owner_token)
+        .send()
+        .await
+        .unwrap();
+    let invite: Value = response.json().await.unwrap();
+    let (status, _) = post(
+        &ctx,
+        "/api/auth/redeem",
+        None,
+        json!({ "code": invite["code"], "device_key": "09".repeat(32) }),
+    )
+    .await;
+    assert_eq!(status, 200);
+
+    let closed = loop {
+        match tokio::time::timeout(Duration::from_secs(2), old_socket.next())
+            .await
+            .expect("a conexão antiga continuou aberta")
+        {
+            Some(Ok(Message::Close(frame))) => break frame.unwrap(),
+            Some(Ok(_)) => continue,
+            other => panic!("esperava o fechamento: {other:?}"),
+        }
+    };
+    assert_eq!(closed.code, CloseCode::Library(4001));
+}
+
 fn signed(body: &str) -> String {
     let hash = base64::engine::general_purpose::STANDARD.encode(Sha256::digest(body));
     AccessToken::with_api_key(WEBHOOK_KEY, WEBHOOK_SECRET)

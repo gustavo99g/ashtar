@@ -185,6 +185,24 @@ describe("markAuthorRemoved", () => {
 });
 
 describe("useSendMessage", () => {
+	it("mandada com o tempo real fora, não esconde o que chegou antes dela", async () => {
+		client = new QueryClient();
+		cache(client, "geral", [page(["m1"])]);
+		vi.mocked(sendMessage).mockResolvedValue(message("m3", "kid"));
+		const { result } = renderHook(() => useSendMessage(), { wrapper });
+		await act(async () => result.current.send("geral", "oi"));
+		expect(ids(client)).toEqual(["m1", "m3"]);
+
+		// A m2, de outra pessoa, saiu enquanto a conexão estava fora.
+		vi.mocked(listMessages).mockResolvedValue({
+			messages: [message("m2"), message("m3", "kid")],
+			has_more: false,
+		});
+		await catchUp(client, [{ channel_id: "geral", last_message_id: "m3" }]);
+		expect(listMessages).toHaveBeenCalledWith("geral", { after: "m1" });
+		expect(ids(client)).toEqual(["m1", "m2", "m3"]);
+	});
+
 	let client: QueryClient;
 
 	function wrapper({ children }: { children: ReactNode }) {

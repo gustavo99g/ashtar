@@ -9,6 +9,10 @@
 - A transmissão do Odin também clipa: o Transmissor guarda os últimos 2 minutos e envia o rascunho sozinho. Atualize o Transmissor no aparelho.
 - No #clipes, o clipe toca como qualquer vídeo do chat: responda, reaja, fixe, encaminhe e baixe.
 - O Ashtar começou a funcionar no Linux, por enquanto só com o chat: a voz e a transmissão ainda não funcionam lá.
+- Quem aperta mutar enquanto ainda está entrando na sala agora entra mutado de verdade. Antes, o botão mostrava mutado com o microfone aberto.
+- Uma mensagem que você manda bem na hora em que a conexão caiu não esconde mais o que os outros mandaram logo antes.
+- Uma ligação não termina mais sozinha quando a conexão de alguém cai e volta.
+- Arquivos com nome muito comprido são baixados com a extensão certa.
 
 ## 1.0.0
 

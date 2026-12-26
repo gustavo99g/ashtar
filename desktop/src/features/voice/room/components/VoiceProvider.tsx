@@ -108,6 +108,7 @@ import {
 	type Recovery,
 	shouldReconnect,
 } from "../model/reconnect";
+import { openMicrophone } from "../model/entryMicrophone";
 import { checkSession, requestVoiceToken } from "../queries";
 import { onSystemResumed } from "@/lib/tauri/commands";
 import {
@@ -522,7 +523,11 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
 					microphoneProblem = "Nenhum microfone encontrado.";
 				} else if (!wasMuted && !wasDeafened) {
 					try {
-						await nextRoom.localParticipant.setMicrophoneEnabled(true);
+						await openMicrophone(
+							nextRoom.localParticipant,
+							() =>
+								audioFlags.current.isMuted || audioFlags.current.isDeafened,
+						);
 					} catch (microphoneError) {
 						console.warn(
 							"Não foi possível ativar o microfone:",
@@ -733,7 +738,11 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
 				// Sem o deafen ativo, reativar o microfone desfaria um mute que a pessoa pediu.
 				if (!isDeafened) return;
 				setIsDeafened(false);
-				if (!mutedBeforeDeafen.current) {
+				// Silenciada pela moderação no meio do deafen: o microfone espera liberarem.
+				if (
+					!mutedBeforeDeafen.current &&
+					!useModeration.getState().serverMuted
+				) {
 					await setMicrophone(true);
 				}
 			},
