@@ -15,8 +15,8 @@ Ashtar é uma aplicação privada de comunicação para uma única comunidade, i
 
 | Plataforma | Situação |
 |---|---|
-| **Windows 10 e 11** | Suportado. É a única plataforma do app hoje. |
-| **Linux (x86_64)** | A avaliar depois. A estrutura do código já prevê uma segunda plataforma, mas há riscos a verificar antes: o suporte a WebRTC no webview do Linux e a captura de tela pelo portal do sistema. |
+| **Windows 10 e 11** | Suportado. É a única plataforma com o app completo. |
+| **Linux (x86_64)** | Em desenvolvimento (a partir da 1.1, ADR 0041): o app compila, abre e conversa no chat. A voz e a transmissão ainda não funcionam, porque o WebKitGTK das distribuições vem sem WebRTC. |
 | **macOS** | Fora do escopo. |
 
 A captura de áudio de um aplicativo específico usa um recurso recente do Windows. Em versões mais
@@ -125,6 +125,28 @@ cd desktop
 pnpm install
 pnpm app:dev
 ```
+
+**No Linux**, instale antes as bibliotecas do sistema (a lista é a dos
+[pré-requisitos do Tauri](https://tauri.app/start/prerequisites/)):
+
+```bash
+# Ubuntu e Debian
+sudo apt update
+sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
+  libayatana-appindicator3-dev librsvg2-dev pkg-config
+
+# Fedora
+sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel \
+  librsvg2-devel libxdo-devel
+sudo dnf group install "c-development"
+
+# Arch
+sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl appmenu-gtk-module \
+  libappindicator-gtk3 librsvg xdotool
+```
+
+Se a janela abrir e ficar em branco (acontece com algumas placas NVIDIA), rode com
+`WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm app:dev`.
 
 Para ver as métricas de desempenho da captura no terminal, rode com `RUST_LOG=info,perf=debug`.
 Números de desempenho só valem em build de release.

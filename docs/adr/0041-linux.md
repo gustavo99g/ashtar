@@ -26,7 +26,11 @@ continua barrando os do Windows.
 `$XDG_DATA_HOME/com.gustavo99g.ashtar/device-key` (ou `~/.local/share/...`), só legível pelo dono (modo 600). O
 `/etc/machine-id` ficou de fora porque qualquer programa do computador lê, e a chave tem que ser secreta.
 
-**CI e pacote:** o `ci-linux.yml` roda no Ubuntu 24.04 o `cargo fmt`, o `clippy` e os testes do desktop; com a opção
+**O overlay não nasce no Linux:** nem a janela nem a tarefa dele. Pedir ao `tao` que o mouse passe por uma janela
+ainda escondida derruba o app no GTK.
+
+**CI e pacote:** o `ci-linux.yml` roda no Ubuntu 24.04 o `cargo fmt`, o `clippy` e os testes do desktop, e abre o app
+numa tela virtual para conferir que ele continua aberto; com a opção
 `package`, gera o `.deb` e o AppImage como artefato do workflow, fora do updater e do `/download`.
 
 ## Consequências

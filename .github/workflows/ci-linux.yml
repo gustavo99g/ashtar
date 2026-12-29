@@ -41,6 +41,20 @@ jobs:
         with:
           frontend: "false"
 
+      # Compilar não basta: o app já compilou no Linux e fechou logo ao abrir. Aqui ele tem de
+      # continuar aberto até o `timeout` encerrar (saída 124); sair antes ou cair é falha.
+      - name: O app abre e continua aberto
+        working-directory: desktop/src-tauri
+        run: |
+          sudo apt-get install -y xvfb dbus xdg-utils
+          cargo build
+          code=0
+          xvfb-run -a dbus-run-session -- timeout 20 ./target/debug/ashtar || code=$?
+          if [ "$code" -ne 124 ]; then
+            echo "::error::O app fechou sozinho (saída $code)"
+            exit 1
+          fi
+
   package:
     name: Pacote de teste (.deb e AppImage)
     if: github.event_name == 'workflow_dispatch' && inputs.package
