@@ -80,7 +80,10 @@ dependencies = [
  "gstreamer",
  "gstreamer-app",
  "gstreamer-video",
+ "gtk",
+ "gtk-layer-shell",
  "image",
+ "libc",
  "livekit",
  "livekit-api",
  "mp4",
@@ -103,6 +106,9 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "wasapi",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
  "webview2-com",
  "windows",
  "windows-sys 0.61.2",
@@ -2070,6 +2076,34 @@ dependencies = [
  "libc",
  "pango",
  "pkg-config",
+]
+
+[[package]]
+name = "gtk-layer-shell"
+version = "0.8.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc759b3184830a547b31549ab40c4b54450ab702bba79ba23f049bc1d1e3ca98"
+dependencies = [
+ "bitflags 2.13.3",
+ "gdk",
+ "glib 0.18.5",
+ "glib-sys 0.18.1",
+ "gtk",
+ "gtk-layer-shell-sys",
+ "libc",
+]
+
+[[package]]
+name = "gtk-layer-shell-sys"
+version = "0.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b4eee067e022416d53a70de69d3d3929d8a6e687f3278b8934faa671750fa6eb"
+dependencies = [
+ "gdk-sys",
+ "glib-sys 0.18.1",
+ "gtk-sys",
+ "libc",
+ "system-deps 7.0.8",
 ]
 
 [[package]]
@@ -5262,6 +5296,19 @@ dependencies = [
  "heck 0.5.0",
  "pkg-config",
  "toml 0.8.2",
+ "version-compare",
+]
+
+[[package]]
+name = "system-deps"
+version = "7.0.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "396a35feb67335377e0251fcbc1092fc85c484bd4e3a7a54319399da127796e7"
+dependencies = [
+ "cfg-expr 0.20.11",
+ "heck 0.5.0",
+ "pkg-config",
+ "toml 1.1.4+spec-1.1.0",
  "version-compare",
 ]
 

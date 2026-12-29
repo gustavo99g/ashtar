@@ -84,6 +84,10 @@ impl Badge {
     }
 }
 
+/// No Linux, se a janela dos avisos é uma superfície do compositor (`layer.rs`).
+#[cfg(target_os = "linux")]
+static ON_LAYER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Cria a janela dos avisos, escondida. Falhar só deixa o app sem avisos.
 pub fn create(app: &App) {
     let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("notifications.html".into()))
@@ -98,13 +102,25 @@ pub fn create(app: &App) {
         .focused(false)
         .visible(false)
         .build();
-    if let Err(error) = built {
-        tracing::warn!(%error, "não foi possível criar a janela dos avisos");
+    match built {
+        Ok(_window) => {
+            #[cfg(target_os = "linux")]
+            ON_LAYER.store(
+                crate::layer::adopt(&_window, crate::layer::NOTIFICATIONS),
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
+        Err(error) => tracing::warn!(%error, "não foi possível criar a janela dos avisos"),
     }
 }
 
 /// Põe a janela dos avisos no canto com a altura da pilha, em pixels lógicos. Zero esconde.
 pub fn place(app: &AppHandle, height: f64) -> tauri::Result<()> {
+    #[cfg(target_os = "linux")]
+    if ON_LAYER.load(std::sync::atomic::Ordering::Relaxed) {
+        crate::layer::place_notifications(app, WIDTH as i32, height.ceil() as i32, MARGIN as i32);
+        return Ok(());
+    }
     let Some(window) = app.get_webview_window(LABEL) else {
         return Ok(());
     };
@@ -140,7 +156,8 @@ fn corner(area_at: (i32, i32), area: (u32, u32), size: (f64, f64), scale: f64) -
 }
 
 /// Se o Windows pede silêncio agora: um jogo ou app em tela cheia, uma apresentação, a tela
-/// bloqueada. Nesses casos o aviso não aparece (o ponto de não lido, sim). Fora do Windows, nunca.
+/// bloqueada. Nesses casos o aviso não aparece (o ponto de não lido, sim). No Linux, com a janela da
+/// frente em tela cheia.
 pub fn is_quiet() -> bool {
     #[cfg(windows)]
     {
@@ -157,7 +174,11 @@ pub fn is_quiet() -> bool {
         }
         state != QUNS_ACCEPTS_NOTIFICATIONS
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        crate::wayland::active_toplevel().is_some_and(|window| window.fullscreen)
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     false
 }
 

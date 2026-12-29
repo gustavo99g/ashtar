@@ -156,8 +156,11 @@ fn steam_games(root: &Path) -> Vec<InstalledGame> {
                 warn!(arquivo = %path.display(), "manifesto da Steam ignorado");
                 continue;
             };
-            // As ferramentas da Steam (o Proton, os redistribuíveis) não são jogos.
-            if name.starts_with("Steamworks Common") || name.starts_with("Proton") {
+            // As ferramentas da Steam (o Proton, os redistribuíveis, o ambiente do Linux) não são jogos.
+            if ["Steamworks Common", "Proton", "Steam Linux Runtime"]
+                .iter()
+                .any(|tool| name.starts_with(tool))
+            {
                 continue;
             }
             games.push(InstalledGame {

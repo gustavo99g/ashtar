@@ -68,10 +68,51 @@ mod platform {
     }
 }
 
-/// Começa a ouvir a volta da suspensão. Fora do Windows, não faz nada.
+/// No Linux quem avisa é o `logind`, pelo D-Bus do sistema: `PrepareForSleep(false)` é a volta.
+#[cfg(target_os = "linux")]
+mod platform {
+    use super::SYSTEM_RESUMED;
+    use ashpd::zbus;
+    use futures_util::StreamExt;
+    use tauri::{AppHandle, Emitter};
+
+    pub fn watch(app: &AppHandle) {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) = listen(&app).await {
+                tracing::warn!(%error, "não foi possível ouvir a volta da suspensão");
+            }
+        });
+    }
+
+    async fn listen(app: &AppHandle) -> zbus::Result<()> {
+        let connection = zbus::Connection::system().await?;
+        let manager = zbus::Proxy::new(
+            &connection,
+            "org.freedesktop.login1",
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+        )
+        .await?;
+        let mut signals = manager.receive_signal("PrepareForSleep").await?;
+        while let Some(signal) = signals.next().await {
+            let sleeping: bool = signal.body().deserialize()?;
+            if sleeping {
+                continue;
+            }
+            tracing::info!("o computador voltou da suspensão");
+            if let Err(error) = app.emit(SYSTEM_RESUMED, ()) {
+                tracing::warn!(%error, "não foi possível avisar o app da volta da suspensão");
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Começa a ouvir a volta da suspensão.
 pub fn watch_resume(app: &AppHandle) {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     platform::watch(app);
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     let _ = app;
 }

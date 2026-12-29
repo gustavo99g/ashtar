@@ -17,9 +17,13 @@ mod api;
 mod changelog;
 mod commands;
 mod deep_link;
+#[cfg(target_os = "linux")]
+mod desktop_entry;
 mod error;
 mod gpu;
 mod identity;
+#[cfg(target_os = "linux")]
+mod layer;
 mod log_bundle;
 pub mod logging;
 mod media;
@@ -32,6 +36,8 @@ mod shell;
 mod shortcuts;
 mod tray;
 mod updater;
+#[cfg(target_os = "linux")]
+mod wayland;
 mod webview_process;
 mod window;
 
@@ -104,6 +110,11 @@ pub fn run(log_file: logging::LateFile) {
             app.manage(commands::updater::create_auto_update(app.handle()));
             app.manage(commands::thumbnails::Thumbnails::default());
             app.manage(commands::black_watch::BlackWatches::default());
+            #[cfg(target_os = "linux")]
+            {
+                desktop_entry::prepare(app.handle());
+                wayland::start();
+            }
             app.manage(shortcuts::start(app.handle()));
             app.manage(activity::Activity::start(app.handle()));
             power::watch_resume(app.handle());
@@ -182,6 +193,7 @@ pub fn run(log_file: logging::LateFile) {
             commands::shortcuts::shortcuts_set,
             commands::shortcuts::shortcuts_record,
             commands::shortcuts::shortcuts_input,
+            commands::shortcuts::shortcuts_status,
             commands::activity::activity_state,
             commands::activity::activity_settings,
             commands::activity::set_activity_enabled,
@@ -189,6 +201,7 @@ pub fn run(log_file: logging::LateFile) {
             commands::activity::add_game,
             commands::activity::remove_game,
             commands::activity::activity_windows,
+            commands::activity::activity_programs,
             commands::activity::activity_detectable_etag,
             commands::activity::activity_set_detectable,
             commands::clips::clip_cut,

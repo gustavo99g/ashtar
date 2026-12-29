@@ -25,8 +25,14 @@ pub struct ScreenshotDone {
 
 /// A pasta dos prints: `Imagens\Ashtar`.
 fn screenshot_dir(app: &AppHandle) -> Result<PathBuf, AppError> {
-    app.path()
+    let paths = app.path();
+    paths
         .picture_dir()
+        // No Linux a pasta só existe com o `xdg-user-dirs`, que nem todo sistema tem.
+        .or_else(|error| match cfg!(target_os = "linux") {
+            true => paths.home_dir().map(|home| home.join("Imagens")),
+            false => Err(error),
+        })
         .map(|dir| dir.join("Ashtar"))
         .map_err(|error| AppError::Internal(format!("sem a pasta Imagens: {error}")))
 }

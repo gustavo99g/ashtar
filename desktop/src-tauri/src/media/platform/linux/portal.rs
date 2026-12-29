@@ -55,6 +55,7 @@ pub async fn pick(cursor: bool) -> Result<Option<CaptureSource>, AppError> {
 }
 
 async fn open_dialog(cursor: bool) -> Result<CaptureSource, ashpd::Error> {
+    crate::desktop_entry::register_portal().await;
     let proxy = Screencast::new().await?;
     let session = proxy.create_session(Default::default()).await?;
     let wanted = SourceType::MONITOR | SourceType::WINDOW;
