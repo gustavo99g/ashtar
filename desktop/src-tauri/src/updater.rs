@@ -30,6 +30,10 @@ const STABLE_ENDPOINT: &str =
 const BETA_ENDPOINT: &str =
     "https://github.com/gustavo99g/ashtar-releases/releases/download/beta/latest.json";
 
+/// Se o app se atualiza sozinho: não no desenvolvimento, nem no Linux, onde quem atualiza é o pacote
+/// do sistema (ADR 0042).
+const SELF_UPDATES: bool = cfg!(all(windows, not(debug_assertions)));
+
 const CHECK_INTERVAL: Duration = Duration::from_secs(3 * 60 * 60);
 
 fn endpoint(channel: Channel) -> &'static str {
@@ -268,8 +272,8 @@ fn failure_text(error: &Error) -> &'static str {
 /// Verifica agora e depois a cada 3 horas, enquanto o app estiver aberto.
 /// Não faz nada no desenvolvimento.
 pub fn spawn_periodic_check(app: AppHandle) {
-    if cfg!(debug_assertions) {
-        tracing::debug!("atualização automática desligada no desenvolvimento");
+    if !SELF_UPDATES {
+        tracing::debug!("atualização automática desligada");
         return;
     }
     tauri::async_runtime::spawn(async move {
@@ -283,7 +287,7 @@ pub fn spawn_periodic_check(app: AppHandle) {
 /// Uma verificação avulsa, sem esperar o resultado (ele chega por `on_event`).
 /// Não faz nada no desenvolvimento.
 pub fn check_in_background(app: AppHandle) {
-    if cfg!(debug_assertions) {
+    if !SELF_UPDATES {
         return;
     }
 

@@ -37,6 +37,7 @@
  * desiste e fica o erro. O mute e o surdo voltam como estavam; a câmera não. O Windows voltando da
  * suspensão conta como queda: entra de novo na hora.
  */
+import { SYSTEM_NAME as SYSTEM } from "@/lib/platform";
 import { RoomContext } from "@livekit/components-react";
 import {
 	ConnectionState,
@@ -211,7 +212,7 @@ function errorMessage(error: unknown): string {
 function microphoneReason(error: unknown): string {
 	const name = error instanceof Error ? error.name : "";
 	if (name === "NotAllowedError")
-		return "o acesso foi negado. Confira a permissão do microfone nas configurações do Windows.";
+		return `o acesso foi negado. Confira a permissão do microfone nas configurações do ${SYSTEM}.`;
 	if (name === "NotFoundError" || name === "OverconstrainedError")
 		return "ele não foi encontrado. Confira se está conectado.";
 	if (name === "NotReadableError")

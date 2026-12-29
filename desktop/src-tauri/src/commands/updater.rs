@@ -37,6 +37,8 @@ pub enum UpdateCheck {
     Offline,
     Failed { message: String },
     Disabled,
+    /// No Linux, quem atualiza é o pacote do sistema.
+    Package,
 }
 
 impl From<CheckOutcome> for UpdateCheck {
@@ -103,6 +105,9 @@ pub async fn check_for_update(app: AppHandle) -> Result<(), AppError> {
 pub async fn check_for_update_now(app: AppHandle) -> Result<UpdateCheck, AppError> {
     if cfg!(debug_assertions) {
         return Ok(UpdateCheck::Disabled);
+    }
+    if cfg!(target_os = "linux") {
+        return Ok(UpdateCheck::Package);
     }
     Ok(app.state::<AutoUpdate>().check(&app).await.into())
 }

@@ -10,6 +10,9 @@ export function isLinux(): boolean {
 	);
 }
 
+/** Como a interface chama o sistema: "o Windows" lá, "o sistema" no Linux. */
+export const SYSTEM_NAME = isLinux() ? "sistema" : "Windows";
+
 /** O aviso de quando a voz não funciona aqui, ou `null` quando funciona. */
 export const VOICE_UNSUPPORTED =
 	"A voz precisa do Electron, e o Ashtar abriu sem ele. No Arch, instale o pacote electron e abra o Ashtar de novo. O chat funciona normalmente.";

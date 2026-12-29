@@ -1,6 +1,8 @@
+import { usePortalShortcuts } from "../hooks/usePortalShortcuts";
 import { XIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { Button } from "@/components/ui/button";
+import type { ShortcutsStatus } from "@/lib/tauri/commands";
 import { useShortcutRecorder } from "../hooks/useShortcutRecorder";
 import { SHORTCUT_NAMES, type ShortcutId } from "../model/shortcuts";
 import {
@@ -27,6 +29,7 @@ const DESCRIPTIONS: Partial<Record<ShortcutId, string>> = {
 
 export function ShortcutsSettings() {
 	const recorder = useShortcutRecorder();
+	const portal = usePortalShortcuts();
 	return (
 		<div className="flex w-full flex-col gap-7 py-20 pr-28 pl-32">
 			<div className="flex items-end justify-between gap-5">
@@ -51,26 +54,40 @@ export function ShortcutsSettings() {
 					Restaurar padrões
 				</Button>
 			</div>
+			{portal && (
+				<p className="rounded-xl border border-border bg-card px-5 py-3.5 text-[13px] leading-normal text-muted-foreground">
+					No Wayland, quem entrega os atalhos com outra janela em foco é o seu
+					compositor: ele pede a sua aprovação na primeira vez de cada
+					combinação e não aceita botões do mouse nem teclas comuns sozinhas.
+					Para usar qualquer tecla, como no Windows, deixe o Ashtar ler o
+					teclado: rode{" "}
+					<code className="rounded-sm bg-rail px-1.5 py-0.5 font-mono text-[11px] text-secondary-foreground">
+						sudo usermod -aG input $USER
+					</code>{" "}
+					e reinicie o computador. Com isso, os outros programas que você abre
+					também passam a poder ler o teclado.
+				</p>
+			)}
 			<Group title="Voz">
 				{(["mute", "deafen", "ptt"] as const).map((id) => (
-					<ShortcutRow key={id} id={id} recorder={recorder} />
+					<ShortcutRow key={id} id={id} recorder={recorder} portal={portal} />
 				))}
 			</Group>
 			<Group title="Ligações">
 				{(["answer", "decline"] as const).map((id) => (
-					<ShortcutRow key={id} id={id} recorder={recorder} />
+					<ShortcutRow key={id} id={id} recorder={recorder} portal={portal} />
 				))}
 			</Group>
 			<Group title="Transmissão">
-				<ShortcutRow id="screenshot" recorder={recorder} />
-				<ShortcutRow id="clip" recorder={recorder} />
+				<ShortcutRow id="screenshot" recorder={recorder} portal={portal} />
+				<ShortcutRow id="clip" recorder={recorder} portal={portal} />
 			</Group>
 			<Group title="Overlay">
-				<ShortcutRow id="overlay" recorder={recorder} />
+				<ShortcutRow id="overlay" recorder={recorder} portal={portal} />
 			</Group>
 			<Group title="Soundboard">
 				{(["sound1", "sound2", "sound3", "sound4"] as const).map((id) => (
-					<ShortcutRow key={id} id={id} recorder={recorder} />
+					<ShortcutRow key={id} id={id} recorder={recorder} portal={portal} />
 				))}
 			</Group>
 		</div>
@@ -96,11 +113,23 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 type Recorder = ReturnType<typeof useShortcutRecorder>;
 
-function ShortcutRow({ id, recorder }: { id: ShortcutId; recorder: Recorder }) {
+function ShortcutRow({
+	id,
+	recorder,
+	portal,
+}: {
+	id: ShortcutId;
+	recorder: Recorder;
+	portal: ShortcutsStatus | null;
+}) {
 	const shortcut = useShortcuts((state) => state[id]);
 	const name = SHORTCUT_NAMES[id];
 	const recording = recorder.recording === id;
 	const description = DESCRIPTIONS[id];
+	const refused =
+		shortcut !== null &&
+		portal?.accepted != null &&
+		!portal.accepted.includes(id);
 	return (
 		<div className="flex items-center justify-between gap-5 px-[18px] py-3.5">
 			<span className="flex min-w-0 flex-col gap-[3px]">
@@ -111,11 +140,19 @@ function ShortcutRow({ id, recorder }: { id: ShortcutId; recorder: Recorder }) {
 						outra tecla.
 					</span>
 				) : (
-					description && (
-						<span className="text-xs leading-normal text-muted-foreground">
-							{description}
-						</span>
-					)
+					<>
+						{description && (
+							<span className="text-xs leading-normal text-muted-foreground">
+								{description}
+							</span>
+						)}
+						{refused && (
+							<span className="text-xs text-warning-text">
+								Só com o Ashtar em foco: o compositor não aceitou esta
+								combinação.
+							</span>
+						)}
+					</>
 				)}
 			</span>
 			<RecorderControls

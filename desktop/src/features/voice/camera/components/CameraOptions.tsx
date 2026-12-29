@@ -1,3 +1,4 @@
+import { SYSTEM_NAME as OS_NAME } from "@/lib/platform";
 import { VideoOffIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Segmented, SegmentedItem } from "@/components/ui/segmented";
@@ -38,7 +39,7 @@ import { CameraVideo, cameraTrackOf } from "./CameraVideo";
  */
 
 const SYSTEM = "default";
-const SYSTEM_NAME = "Padrão do Windows";
+const SYSTEM_NAME = `Padrão do ${OS_NAME}`;
 
 export function CameraOptions({ className }: { className?: string }) {
 	const choice = useCameraChoice();
@@ -176,7 +177,7 @@ function CameraPicker({
 			</Select>
 			{missing && (
 				<p className="text-xs text-warning-text">
-					Desconectada. Até ela voltar, o Ashtar usa a câmera padrão do Windows.
+					Desconectada. Até ela voltar, o Ashtar usa a câmera padrão do {OS_NAME}.
 				</p>
 			)}
 		</div>

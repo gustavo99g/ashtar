@@ -222,7 +222,8 @@ pub fn run(log_file: logging::LateFile) {
 
     app.run(move |app, event| match event {
         // A janela já existe (e o `setup` já rodou): na primeira abertura, cabe no monitor.
-        RunEvent::Ready if first_open => window::fit_to_monitor(app),
+        // No Linux a janela é a do Electron, que guarda o próprio tamanho.
+        RunEvent::Ready if first_open && cfg!(windows) => window::fit_to_monitor(app),
         RunEvent::ExitRequested { .. } => {
             // O plugin grava o tamanho da janela no `RunEvent::Exit`, mas o instalador da
             // atualização encerra o processo antes dele. Por isso a gravação vem aqui, antes.

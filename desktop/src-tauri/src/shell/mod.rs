@@ -208,6 +208,11 @@ fn spawn(app: &App, socket: UnixStream, hidden: bool) -> Result<Child, Box<dyn s
         command.args(args.split_whitespace());
     }
 
+    // Sem aceleração de hardware (Configurações › Aplicativo), como no WebView2.
+    if crate::gpu::flag_path(&app.path().app_config_dir()?).exists() {
+        command.arg("--disable-gpu");
+    }
+
     // Em desenvolvimento, o código do Electron vem do repositório e a interface, do Vite.
     if cfg!(debug_assertions) {
         command.arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../shell"));
