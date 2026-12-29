@@ -105,13 +105,27 @@ function CheckStatus({
 		);
 	}
 
+	if (check.status === "package" && check.command) {
+		return (
+			<span role="status" className="flex flex-col gap-1.5 text-[13px]">
+				<span className="leading-tight text-info-text">
+					Saiu a versão {check.version}. Para instalar, rode no terminal e abra o
+					Ashtar de novo:
+				</span>
+				<code className="rounded-sm bg-rail px-1.5 py-1 font-mono text-[11px] break-all text-secondary-foreground select-all">
+					{check.command}
+				</code>
+			</span>
+		);
+	}
+
 	const [text, color] = (() => {
 		switch (check.status) {
 			case "idle":
 			case "ready":
 				if (isLinux())
 					return [
-						"Instalado pelo pacote do Arch. Ele não se atualiza sozinho.",
+						"No Linux, o Ashtar não se atualiza sozinho. Procure aqui de vez em quando.",
 						"text-muted-foreground",
 					];
 				return ["Você está na versão mais recente.", "text-success-text"];
@@ -130,10 +144,7 @@ function CheckStatus({
 					"text-destructive-text",
 				];
 			case "package":
-				return [
-					"No Linux, o Ashtar se atualiza pelo pacote: git pull e pnpm app:arch, na pasta do projeto.",
-					"text-muted-foreground",
-				];
+				return ["Nenhuma versão nova. Você está em dia.", "text-success-text"];
 			case "disabled":
 				return [
 					"No desenvolvimento, o app não se atualiza.",

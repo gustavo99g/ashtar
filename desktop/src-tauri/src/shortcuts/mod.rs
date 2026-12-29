@@ -155,12 +155,7 @@ struct RecordedPayload {
     label: String,
 }
 
-fn worker(
-    app: &AppHandle,
-    receiver: Receiver<Message>,
-    status: &Mutex<Status>,
-    outside: &Outside,
-) {
+fn worker(app: &AppHandle, receiver: Receiver<Message>, status: &Mutex<Status>, outside: &Outside) {
     let mut matcher = Matcher::default();
     let mut merge = Merge::default();
     let mut bindings: Vec<Binding> = Vec::new();

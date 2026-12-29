@@ -1,0 +1,44 @@
+name: Pacote do Arch
+description: Gera o pacote do Ashtar (`packaging/arch/PKGBUILD`), instala e confere que ele abre. Só num contêiner do Arch.
+
+inputs:
+  api-url:
+    description: "O endereço da API que vai no app (VITE_API_URL)."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Usuário do makepkg
+      shell: bash
+      # O makepkg se recusa a rodar como root.
+      run: |
+        useradd -m empacotador
+        echo 'empacotador ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/empacotador
+        chown -R empacotador .
+
+    - name: Pacote
+      shell: bash
+      env:
+        VITE_API_URL: ${{ inputs.api-url }}
+      run: |
+        cd packaging/arch
+        sudo -E -u empacotador HOME=/home/empacotador makepkg --syncdeps --noconfirm
+
+    - name: O pacote instala e abre
+      shell: bash
+      run: |
+        pacman -U --noconfirm packaging/arch/*.pkg.tar.zst
+        pacman -S --noconfirm --needed xorg-server-xvfb xorg-xauth dbus
+        set +e
+        sudo -u empacotador HOME=/home/empacotador ASHTAR_ELECTRON_ARGS=--no-sandbox \
+          xvfb-run -a dbus-run-session -- timeout 25 ashtar 2>&1 | tee /tmp/ashtar.log
+        code=${PIPESTATUS[0]}
+        set -e
+        if [ "$code" -ne 124 ]; then
+          echo "::error::O app fechou sozinho (saída $code)"
+          exit 1
+        fi
+        # Sem isto, a janela teria aberto no WebKitGTK, sem voz.
+        grep -q "janela aberta no Electron" /tmp/ashtar.log
+        grep -q "interface pronta" /tmp/ashtar.log

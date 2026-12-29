@@ -265,6 +265,8 @@ fn receive(app: &AppHandle, message: FromShell, body: Vec<u8>) {
             payload,
             headers,
         } => {
+            static READY: std::sync::Once = std::sync::Once::new();
+            READY.call_once(|| tracing::info!("interface pronta"));
             let body = payload.map_or(InvokeBody::Raw(body), InvokeBody::Json);
             let handle = app.clone();
             // Na thread principal, como o Tauri faz: um comando síncrono pode contar com isso.

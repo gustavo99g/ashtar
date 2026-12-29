@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Ashtar
+Comment=Voz, chat e transmissão de tela do grupo
+Exec=ashtar %u
+Icon=ashtar
+Terminal=false
+Categories=Network;Chat;AudioVideo;
+MimeType=x-scheme-handler/ashtar;
+StartupWMClass=com.gustavo99g.ashtar

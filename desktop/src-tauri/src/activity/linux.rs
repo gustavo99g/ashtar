@@ -154,7 +154,9 @@ fn prefix(proc: &Path) -> Option<PathBuf> {
     if let Some(data) = environment.get("STEAM_COMPAT_DATA_PATH") {
         return Some(Path::new(data).join("pfx"));
     }
-    environment.get("HOME").map(|home| Path::new(home).join(".wine"))
+    environment
+        .get("HOME")
+        .map(|home| Path::new(home).join(".wine"))
 }
 
 /// `Z:\home\kid\Jogo.exe` → `/home/kid/Jogo.exe`; `C:\Jogo\Jogo.exe` → `<prefixo>/drive_c/Jogo/Jogo.exe`.
@@ -369,10 +371,9 @@ mod tests {
 
     #[test]
     fn o_nome_do_processo_pode_ter_parenteses() {
-        let stat = parse_stat(
-            "42 (jogo (x) y) S 7 1 1 0 -1 4194304 1 0 0 0 5 6 0 0 20 0 1 0 98765 1 2 3",
-        )
-        .unwrap();
+        let stat =
+            parse_stat("42 (jogo (x) y) S 7 1 1 0 -1 4194304 1 0 0 0 5 6 0 0 20 0 1 0 98765 1 2 3")
+                .unwrap();
         assert_eq!((stat.state, stat.parent, stat.started), ('S', 7, 98765));
         assert!(parse_stat("lixo").is_none());
     }
@@ -402,7 +403,10 @@ mod tests {
             unix_path(r"C:\Riot Games\LoL\LeagueClient.exe", prefix, cwd),
             "/home/kid/pfx/drive_c/Riot Games/LoL/LeagueClient.exe"
         );
-        assert_eq!(unix_path(r"x64\Hades.exe", prefix, cwd), "/jogos/Hades/x64/Hades.exe");
+        assert_eq!(
+            unix_path(r"x64\Hades.exe", prefix, cwd),
+            "/jogos/Hades/x64/Hades.exe"
+        );
         assert_eq!(unix_path("/jogos/a.exe", None, None), "/jogos/a.exe");
     }
 
@@ -410,7 +414,10 @@ mod tests {
     fn a_janela_e_o_programa_pelo_nome() {
         assert!(same_name("/opt/celeste/Celeste.bin.x86_64", "Celeste"));
         assert!(same_name("/usr/lib/firefox/firefox", "org.mozilla.firefox"));
-        assert!(same_name("/j/League of Legends.exe", "league of legends.exe"));
+        assert!(same_name(
+            "/j/League of Legends.exe",
+            "league of legends.exe"
+        ));
         assert!(!same_name("/usr/bin/foot", "firefox"));
     }
 

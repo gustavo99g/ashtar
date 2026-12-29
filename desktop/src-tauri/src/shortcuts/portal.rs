@@ -123,7 +123,11 @@ async fn serve(sender: &Sender<Message>, bindings: &[Binding]) -> Result<(), ash
         unique.into_iter().collect()
     };
     let working = ids(bound.shortcuts());
-    tracing::info!(pedidos = requested.len(), aceitos = working.len(), "atalhos no portal");
+    tracing::info!(
+        pedidos = requested.len(),
+        aceitos = working.len(),
+        "atalhos no portal"
+    );
     let _ = sender.send(Message::PortalBound(working));
 
     enum Signal {

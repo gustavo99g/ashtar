@@ -55,7 +55,8 @@ fn devices() -> Vec<Device> {
             if !name.starts_with("event") {
                 return None;
             }
-            let keys = std::fs::read_to_string(entry.path().join("device/capabilities/key")).ok()?;
+            let keys =
+                std::fs::read_to_string(entry.path().join("device/capabilities/key")).ok()?;
             let keyboard = has_key(&keys, KEY_A);
             (keyboard || has_key(&keys, BTN_LEFT)).then(|| Device {
                 path: Path::new("/dev/input").join(name),

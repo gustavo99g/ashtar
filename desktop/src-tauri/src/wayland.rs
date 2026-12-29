@@ -56,12 +56,18 @@ fn state() -> MutexGuard<'static, State> {
 
 /// Há quantos segundos ninguém mexe no teclado nem no mouse. Zero quando o compositor não diz.
 pub fn idle_seconds() -> u64 {
-    state().idle_since.map_or(0, |since| since.elapsed().as_secs())
+    state()
+        .idle_since
+        .map_or(0, |since| since.elapsed().as_secs())
 }
 
 /// A janela em primeiro plano.
 pub fn active_toplevel() -> Option<Toplevel> {
-    state().toplevels.iter().find(|window| window.active).cloned()
+    state()
+        .toplevels
+        .iter()
+        .find(|window| window.active)
+        .cloned()
 }
 
 /// Se a janela `id` ainda está aberta.
@@ -301,9 +307,11 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for Listener {
 fn read_state(state: &[u8]) -> (bool, bool) {
     use zwlr_foreign_toplevel_handle_v1::State;
     let has = |wanted: State| {
-        state.chunks_exact(4).any(|chunk| {
-            u32::from_ne_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) == wanted as u32
-        })
+        state
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|chunk| u32::from_ne_bytes(*chunk) == wanted as u32)
     };
     (has(State::Activated), has(State::Fullscreen))
 }
@@ -314,7 +322,10 @@ mod tests {
 
     #[test]
     fn le_os_estados_da_janela() {
-        let state: Vec<u8> = [2u32, 3].iter().flat_map(|value| value.to_ne_bytes()).collect();
+        let state: Vec<u8> = [2u32, 3]
+            .iter()
+            .flat_map(|value| value.to_ne_bytes())
+            .collect();
         assert_eq!(read_state(&state), (true, true));
         assert_eq!(read_state(&0u32.to_ne_bytes()), (false, false));
         assert_eq!(read_state(&[]), (false, false));
