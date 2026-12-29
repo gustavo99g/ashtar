@@ -319,8 +319,13 @@ export async function act(action: OverlayAction, voice: Voice): Promise<void> {
 			if (state.status !== "active") return;
 			let audio: AudioMode;
 			if (action.audio === "application") {
-				if (state.source.processId === null) return;
-				audio = { mode: "application", processId: state.source.processId };
+				// No Linux a fonte não diz de que programa é: vale o jogo aberto.
+				const processId =
+					state.source.processId ??
+					(isLinux() ? useActivityStore.getState().game?.pid : null) ??
+					null;
+				if (processId === null) return;
+				audio = { mode: "application", processId };
 			} else {
 				audio = { mode: action.audio };
 			}

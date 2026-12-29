@@ -14,13 +14,12 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import {
-	type AudioApp,
 	type AudioMode,
-	listShareAudioApps,
 	pickCaptureSource,
 	type Quality,
 } from "@/lib/tauri/commands";
 import { cn } from "@/lib/utils";
+import { useAudioApps } from "../hooks/useAudioApps";
 import type { ScreenShareController } from "../model/controller";
 import {
 	changeSource,
@@ -30,9 +29,6 @@ import {
 } from "../stores/pickerStore";
 import { useShareDefaults } from "../stores/shareDefaultsStore";
 import { QualityChoice, SectionLabel } from "./QualityChoice";
-
-/** De quanto em quanto tempo a lista dos programas tocando som é lida. */
-const APPS_REFRESH_MS = 2000;
 
 type AudioChoice = "system" | "off" | { processId: number };
 
@@ -152,16 +148,10 @@ function StartBody({
 		defaults.audio === "off" ? "off" : "system",
 	);
 	const [cursor, setCursor] = useState(last?.cursor ?? true);
-	const apps = useAudioApps();
 	const { waiting, failure, pick } = usePick(onClose);
 
 	const selectedApp = typeof audio === "object" ? audio.processId : null;
-	// O programa escolhido parou de tocar e saiu da lista: ele continua aparecendo até trocar.
-	const [chosen, setChosen] = useState<AudioApp | null>(null);
-	const listed =
-		chosen && !apps.some((app) => app.processId === chosen.processId)
-			? [...apps, chosen]
-			: apps;
+	const apps = useAudioApps(true, selectedApp);
 
 	function share() {
 		const mode: AudioMode =
@@ -192,13 +182,12 @@ function StartBody({
 						checked={audio === "system"}
 						onSelect={() => setAudio("system")}
 					/>
-					{listed.map((app) => (
+					{apps.map((app) => (
 						<AudioOption
 							key={app.processId}
 							label={`Só ${app.name}`}
 							checked={selectedApp === app.processId}
 							onSelect={() => {
-								setChosen(app);
 								setAudio({ processId: app.processId });
 							}}
 						/>
@@ -243,17 +232,23 @@ function ChangeBody({
 	const state = controller.getState();
 	const active = state.status === "active" ? state : null;
 
+	// O áudio de um programa só continua o dele, seja qual for a janela nova.
+	const processId =
+		active?.audioMode.mode === "application"
+			? active.audioMode.processId
+			: (active?.source.processId ?? null);
+
 	const change = useCallback(() => {
 		void pick(
 			active?.cursor ?? true,
 			(source) =>
 				changeSource(controller, {
 					...source,
-					processId: active?.source.processId ?? null,
+					processId,
 				}),
 			onClose,
 		);
-	}, [pick, controller, onClose, active?.cursor, active?.source.processId]);
+	}, [pick, controller, onClose, active?.cursor, processId]);
 
 	// O diálogo abre sozinho, uma vez: o `StrictMode` do dev monta duas.
 	const asked = useRef(false);
@@ -272,32 +267,6 @@ function ChangeBody({
 			onClose={onClose}
 		/>
 	);
-}
-
-/** Os programas tocando som, relidos enquanto o seletor está aberto. */
-function useAudioApps(): AudioApp[] {
-	const [apps, setApps] = useState<AudioApp[]>([]);
-	useEffect(() => {
-		let cancelled = false;
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		function load() {
-			listShareAudioApps()
-				.then((next) => {
-					if (!cancelled) setApps(next);
-				})
-				// Sem a lista, "Todo o sistema" continua valendo.
-				.catch(() => {})
-				.finally(() => {
-					if (!cancelled) timer = setTimeout(load, APPS_REFRESH_MS);
-				});
-		}
-		load();
-		return () => {
-			cancelled = true;
-			clearTimeout(timer);
-		};
-	}, []);
-	return apps;
 }
 
 function AudioOption({

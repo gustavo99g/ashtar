@@ -4,10 +4,18 @@
  * popover.
  */
 import { Segmented, SegmentedItem } from "@/components/ui/segmented";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { Quality } from "@/lib/tauri/commands";
 import { isLinux } from "@/lib/platform";
 import { cn } from "@/lib/utils";
+import { useAudioApps } from "../hooks/useAudioApps";
 import type { AudioChoice, useShareControls } from "../hooks/useShareControls";
 import type { ScreenShareState } from "../model/controller";
 import { QUALITY_ORDER, QUALITY_PRESETS } from "../model/presets";
@@ -47,8 +55,8 @@ export function ShareControls({
 						!compact && "col-span-2",
 					)}
 				>
-					A conexão da transmissão caiu. Quem assiste vê a tela parada enquanto ela
-					volta.
+					A conexão da transmissão caiu. Quem assiste vê a tela parada enquanto
+					ela volta.
 				</p>
 			)}
 			<section className="flex flex-col gap-2">
@@ -75,22 +83,26 @@ export function ShareControls({
 			</section>
 			<section className="flex flex-col gap-2">
 				<ControlLabel>Áudio</ControlLabel>
-				<Segmented
-					aria-label="Áudio"
-					value={state.audioMode.mode}
-					onValueChange={(next) =>
-						void apply({
-							kind: "audio",
-							audio: audioMode(next as AudioChoice),
-						})
-					}
-				>
-					{audioChoices.map((choice) => (
-						<SegmentedItem key={choice} value={choice}>
-							{labels[choice]}
-						</SegmentedItem>
-					))}
-				</Segmented>
+				{isLinux() ? (
+					<ProgramAudio state={state} controls={controls} />
+				) : (
+					<Segmented
+						aria-label="Áudio"
+						value={state.audioMode.mode}
+						onValueChange={(next) =>
+							void apply({
+								kind: "audio",
+								audio: audioMode(next as AudioChoice),
+							})
+						}
+					>
+						{audioChoices.map((choice) => (
+							<SegmentedItem key={choice} value={choice}>
+								{labels[choice]}
+							</SegmentedItem>
+						))}
+					</Segmented>
+				)}
 				{state.audio === "lost" && (
 					<span className="text-xs leading-normal text-warning-text">
 						O áudio caiu. Escolha de novo para religar.
@@ -107,6 +119,68 @@ export function ShareControls({
 			{compact && <CursorSwitch state={state} controls={controls} />}
 			{busy && <span className="sr-only">Ajustando…</span>}
 		</div>
+	);
+}
+
+/**
+ * O áudio no Linux: a janela escolhida no diálogo do sistema não diz de que programa é, então a
+ * lista traz os que estão tocando som.
+ */
+function ProgramAudio({
+	state,
+	controls,
+}: {
+	state: ActiveState;
+	controls: ReturnType<typeof useShareControls>;
+}) {
+	const mode = state.audioMode;
+	const apps = useAudioApps(
+		true,
+		mode.mode === "application" ? mode.processId : null,
+	);
+	const options = [
+		{ value: "off", label: "Sem áudio" },
+		{ value: "system", label: "Todo o sistema" },
+		...apps.map((app) => ({
+			value: String(app.processId),
+			label: `Só ${app.name}`,
+		})),
+	];
+	return (
+		<>
+			<Select
+				items={options}
+				value={mode.mode === "application" ? String(mode.processId) : mode.mode}
+				onValueChange={(next) => {
+					if (!next) return;
+					void controls.apply({
+						kind: "audio",
+						audio:
+							next === "off" || next === "system"
+								? { mode: next }
+								: { mode: "application", processId: Number(next) },
+					});
+				}}
+			>
+				<SelectTrigger aria-label="Áudio">
+					<SelectValue />
+				</SelectTrigger>
+				<SelectContent>
+					{options.map((option) => (
+						<SelectItem
+							key={option.value}
+							value={option.value}
+							label={option.label}
+						>
+							{option.label}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
+			<span className="text-xs leading-normal text-muted-foreground">
+				Um programa aparece aqui quando está tocando som.
+			</span>
+		</>
 	);
 }
 

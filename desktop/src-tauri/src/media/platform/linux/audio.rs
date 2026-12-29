@@ -70,27 +70,57 @@ impl Info {
     }
 }
 
-/// Um programa tocando som.
+/// Um programa tocando som. Quem fala pela compatibilidade com o PulseAudio diz o processo e o nome
+/// na própria saída; quem fala direto com o PipeWire (o SDL dos jogos, o mpv, o ALSA) só no
+/// cliente dono dela.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Player {
     pid: Option<u32>,
-    name: String,
+    name: Option<String>,
+    client: Option<u32>,
+    /// O nome da saída, para quem não diz outro.
+    node: Option<String>,
+}
+
+/// Um programa ligado ao PipeWire.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Client {
+    pid: Option<u32>,
+    name: Option<String>,
+}
+
+const NAME_KEYS: [&str; 2] = ["application.name", "application.process.binary"];
+
+fn name_in(info: &Info, keys: &[&str]) -> Option<String> {
+    keys.iter()
+        .find_map(|key| info.text(key))
+        .map(str::to_owned)
+}
+
+impl Client {
+    fn new(info: &Info) -> Self {
+        // O `sec.pid` quem diz é o sistema, e vale até de dentro de um Flatpak. Pela
+        // compatibilidade com o PulseAudio ele é o do servidor, não o do programa.
+        let pulse = info.text("client.api") == Some("pipewire-pulse");
+        let seen = if pulse {
+            None
+        } else {
+            info.number("pipewire.sec.pid")
+        };
+        Self {
+            pid: seen.or_else(|| info.number("application.process.id")),
+            name: name_in(info, &NAME_KEYS),
+        }
+    }
 }
 
 impl Player {
     fn new(info: &Info) -> Self {
         Self {
             pid: info.number("application.process.id"),
-            name: [
-                "application.name",
-                "application.process.binary",
-                "node.description",
-                "node.name",
-            ]
-            .into_iter()
-            .find_map(|key| info.text(key))
-            .unwrap_or("Programa")
-            .to_owned(),
+            name: name_in(info, &NAME_KEYS),
+            client: info.number("client.id"),
+            node: name_in(info, &["node.description", "node.name"]),
         }
     }
 }
@@ -150,6 +180,7 @@ struct Output {
 #[derive(Debug, Default)]
 struct Graph {
     players: HashMap<u32, Player>,
+    clients: HashMap<u32, Client>,
     outputs: HashMap<u32, Output>,
     /// O nome da nossa entrada, o nó dela e as portas, pelo canal.
     own_name: String,
@@ -166,6 +197,7 @@ impl Graph {
         for object in objects {
             let Some(info) = object.info else {
                 self.players.remove(&object.id);
+                self.clients.remove(&object.id);
                 self.outputs.remove(&object.id);
                 self.sinks.remove(&object.id);
                 self.linked.remove(&object.id);
@@ -185,10 +217,29 @@ impl Graph {
                     }
                     _ => {}
                 }
+            } else if object.kind.ends_with(":Client") {
+                self.clients.insert(object.id, Client::new(&info));
             } else if object.kind.ends_with(":Port") {
                 self.add_port(object.id, &info);
             }
         }
+    }
+
+    fn client_of(&self, player: &Player) -> Option<&Client> {
+        self.clients.get(&player.client?)
+    }
+
+    fn pid_of(&self, player: &Player) -> Option<u32> {
+        player.pid.or_else(|| self.client_of(player)?.pid)
+    }
+
+    fn name_of<'a>(&'a self, player: &'a Player) -> &'a str {
+        player
+            .name
+            .as_deref()
+            .or_else(|| self.client_of(player)?.name.as_deref())
+            .or(player.node.as_deref())
+            .unwrap_or("Programa")
     }
 
     fn add_port(&mut self, id: u32, info: &Info) {
@@ -231,7 +282,7 @@ impl Graph {
             let ours = self
                 .players
                 .get(&output.node)
-                .is_some_and(|player| wanted(target, player.pid, parent));
+                .is_some_and(|player| wanted(target, self.pid_of(player), parent));
             if ours && self.linked.insert(port) {
                 missing.extend(
                     sides(&output.channel)
@@ -280,7 +331,7 @@ fn apps_of(
     let by_pid: BTreeMap<u32, &str> = graph
         .players
         .values()
-        .filter_map(|player| Some((player.pid?, player.name.as_str())))
+        .filter_map(|player| Some((graph.pid_of(player)?, graph.name_of(player))))
         .filter(|(pid, _)| wanted(own, Some(*pid), parent))
         .collect();
     let mut apps: Vec<AudioApp> = by_pid
@@ -592,6 +643,39 @@ mod tests {
         let mut links = graph().take_missing(AudioTarget::Process(20), parent);
         links.sort_unstable();
         assert_eq!(links, [(41, 51), (41, 52)]);
+    }
+
+    #[test]
+    fn quem_fala_direto_com_o_pipewire_tem_o_processo_no_cliente() {
+        let mut graph = graph();
+        graph.update(
+            serde_json::from_str(
+                r#"[
+        {"id": 80, "type": "PipeWire:Interface:Client", "info": {"props": {
+            "application.name": "Jogo", "application.process.id": 2, "pipewire.sec.pid": 30}}},
+        {"id": 81, "type": "PipeWire:Interface:Node", "info": {"props": {
+            "node.name": "saida", "media.class": "Stream/Output/Audio", "client.id": 80}}},
+        {"id": 82, "type": "PipeWire:Interface:Port", "info": {"props": {
+            "node.id": 81, "port.direction": "out", "audio.channel": "FL"}}},
+        {"id": 90, "type": "PipeWire:Interface:Client", "info": {"props": {
+            "client.api": "pipewire-pulse", "application.name": "Spotify",
+            "application.process.id": "40", "pipewire.sec.pid": 7}}},
+        {"id": 91, "type": "PipeWire:Interface:Node", "info": {"props": {
+            "node.name": "saida", "media.class": "Stream/Output/Audio", "client.id": 90}}}
+    ]"#,
+            )
+            .unwrap(),
+        );
+        let apps: Vec<_> = apps_of(&graph, 99, parent)
+            .into_iter()
+            .map(|app| (app.process_id, app.name))
+            .collect();
+        assert!(apps.contains(&(30, "Jogo".into())), "{apps:?}");
+        assert!(apps.contains(&(40, "Spotify".into())), "{apps:?}");
+        assert_eq!(
+            graph.take_missing(AudioTarget::Process(30), parent),
+            [(82, 51)]
+        );
     }
 
     #[test]

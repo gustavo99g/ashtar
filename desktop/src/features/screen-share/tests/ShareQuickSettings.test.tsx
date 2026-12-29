@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import * as commands from "@/lib/tauri/commands";
+import * as platform from "@/lib/platform";
 import type { CaptureSource, ShareStats } from "@/lib/tauri/commands";
 import { fakeShareController } from "@/test/fakeShareController";
 import { ShareQuickSettings } from "../components/ShareQuickSettings";
@@ -73,6 +75,28 @@ describe("ShareQuickSettings", () => {
 			[{ kind: "audio", audio: { mode: "system" } }],
 			[{ kind: "paused", paused: true }],
 		]);
+	});
+
+	it("no Linux, a lista do áudio traz os programas tocando som", async () => {
+		vi.spyOn(platform, "isLinux").mockReturnValue(true);
+		vi.spyOn(commands, "listShareAudioApps").mockResolvedValue([
+			{ processId: 40, name: "Spotify" },
+		]);
+		const controller = fakeShareController({
+			...active,
+			audioMode: { mode: "system" },
+		});
+		render(<ShareQuickSettings controller={controller} onClose={() => {}} />);
+
+		await userEvent.click(screen.getByRole("combobox", { name: "Áudio" }));
+		await userEvent.click(
+			await screen.findByRole("option", { name: "Só Spotify" }),
+		);
+
+		expect(controller.update.mock.calls).toEqual([
+			[{ kind: "audio", audio: { mode: "application", processId: 40 } }],
+		]);
+		vi.restoreAllMocks();
 	});
 
 	it("a chave Nivelar o volume vai para o controller, e fica desligada sem áudio", async () => {
