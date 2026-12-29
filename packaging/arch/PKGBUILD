@@ -50,6 +50,8 @@ package() {
 	cp -r dist shell "$pkgdir/usr/lib/Ashtar/"
 	install -Dm644 "$startdir/ashtar.desktop" \
 		"$pkgdir/usr/share/applications/com.gustavo99g.ashtar.desktop"
+	# A chave do computador igual à do Windows (ADR 0042).
+	install -Dm644 "$startdir/ashtar.tmpfiles" "$pkgdir/usr/lib/tmpfiles.d/ashtar.conf"
 	local size
 	for size in 32x32:32x32 128x128:128x128 128x128@2x:256x256 icon:512x512; do
 		install -Dm644 "src-tauri/icons/${size%%:*}.png" \

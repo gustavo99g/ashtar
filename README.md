@@ -155,6 +155,8 @@ pnpm app:dev
   ```
 
 - **Sem a placa de vídeo na transmissão** (para testar): `ASHTAR_ENCODER=software ashtar`.
+- **A mesma conta do Windows no mesmo computador:** o pacote já cuida disso. Rodando pelo código, sem o pacote:
+  `sudo install -m644 packaging/arch/ashtar.tmpfiles /etc/tmpfiles.d/ashtar.conf && sudo systemd-tmpfiles --create ashtar.conf`.
 - **O log** fica em `~/.local/share/com.gustavo99g.ashtar/logs`.
 
 Para ver as métricas de desempenho da captura no terminal, rode com `RUST_LOG=info,perf=debug`.

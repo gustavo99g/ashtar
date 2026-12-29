@@ -5,6 +5,7 @@
 - O Ashtar agora funciona inteiro no Linux: voz, câmera, ligações, transmissão com o som do jogo, clipes, prints, overlay, avisos, o jogo aberto e os atalhos com qualquer janela em foco. É feito para o Arch com Wayland.
 - No Linux, quem escolhe a tela ou a janela da transmissão é o diálogo do próprio sistema, e o som pode ser o de um programa só ou o de tudo menos o Ashtar.
 - No Linux, o Ashtar avisa quando há versão nova em Configurações › Aplicativo e mostra o comando para instalar.
+- Com o Windows e o Linux no mesmo computador, a conta é a mesma nos dois, sem convite de recuperação.
 - No Windows, nada muda nesta versão.
 
 ## 1.1.0
