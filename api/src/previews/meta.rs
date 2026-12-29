@@ -102,7 +102,8 @@ pub fn decode_entities(text: &str) -> String {
     while let Some(amp) = rest.find('&') {
         out.push_str(&rest[..amp]);
         rest = &rest[amp..];
-        let Some(semi) = rest[..rest.len().min(12)].find(';') else {
+        // Por byte: cortar o texto no 12º cairia no meio de um acento.
+        let Some(semi) = rest.bytes().take(12).position(|b| b == b';') else {
             out.push('&');
             rest = &rest[1..];
             continue;
@@ -272,5 +273,7 @@ mod tests {
             decode_entities("a &amp; b &#39;c&#x27; &nada; &"),
             "a & b 'c' &nada; &"
         );
+        // O 12º byte depois do `&` cai no meio do `ç`.
+        assert_eq!(decode_entities("& 123456789ção"), "& 123456789ção");
     }
 }

@@ -465,10 +465,10 @@ async fn beta_liga_e_desliga() {
     .unwrap();
     let (_, me) = call(&ctx.router, "GET", "/api/me", Some(&token), None).await;
     assert_eq!(me["update_channel"], "beta");
-    // "Enviar sons" vem de entrada (v0.9).
+    // "Enviar sons" (v0.9) e "Clipar transmissões" (v1.1) vêm de entrada.
     assert_eq!(
         me["permissions"],
-        json!(["atualizacoes.beta", "sons.enviar"])
+        json!(["atualizacoes.beta", "clipes.criar", "sons.enviar"])
     );
 
     permissions::set(
@@ -1411,14 +1411,16 @@ mod regras {
             .fetch_one(&pool)
             .await
             .unwrap();
-        // A linha do beta e a do "Enviar sons", que vem de entrada (v0.9).
-        assert_eq!(rows, 2);
+        // A linha do beta e as do "Enviar sons" (v0.9) e do "Clipar transmissões" (v1.1), que
+        // vêm de entrada.
+        assert_eq!(rows, 3);
 
         let effective = permissions::effective(&pool, &kid).await.unwrap();
         assert_eq!(
             effective,
             [
                 (beta, Origin::Direct),
+                (Permission::CreateClips, Origin::Direct),
                 (Permission::SendSounds, Origin::Direct)
             ]
         );
@@ -1434,6 +1436,8 @@ mod regras {
                 (Permission::SendSounds, Origin::Owner),
                 (Permission::ApproveSounds, Origin::Owner),
                 (Permission::StreamFromDevice, Origin::Owner),
+                (Permission::CreateClips, Origin::Owner),
+                (Permission::ManageClips, Origin::Owner),
                 (Permission::ViewLogs, Origin::Owner),
             ]
         );
@@ -1455,10 +1459,13 @@ mod regras {
         .execute(&pool)
         .await
         .unwrap();
-        // Só fica o "Enviar sons", que vem de entrada (v0.9).
+        // Só ficam o "Enviar sons" (v0.9) e o "Clipar transmissões" (v1.1), que vêm de entrada.
         assert_eq!(
             permissions::effective(&pool, &kid).await.unwrap(),
-            [(Permission::SendSounds, Origin::Direct)]
+            [
+                (Permission::CreateClips, Origin::Direct),
+                (Permission::SendSounds, Origin::Direct)
+            ]
         );
     }
 
@@ -2454,6 +2461,8 @@ mod painel {
                 "sons.enviar",
                 "sons.aprovar",
                 "transmissao.aparelho",
+                "clipes.criar",
+                "clipes.gerenciar",
                 "logs.ver",
                 "convites.criar",
                 "convites.recuperacao",
@@ -2486,16 +2495,19 @@ mod painel {
         assert_eq!(list[5]["key"], "sons.enviar");
         assert_eq!(list[6]["key"], "sons.aprovar");
         assert_eq!(list[7]["key"], "transmissao.aparelho");
-        assert_eq!(list[8]["key"], "logs.ver");
-        assert_eq!(list[8]["kind"], "permission");
+        assert_eq!(list[8]["key"], "clipes.criar");
+        assert_eq!(list[9]["key"], "clipes.gerenciar");
+        assert_eq!(list[10]["key"], "logs.ver");
+        assert_eq!(list[10]["kind"], "permission");
         // As permissões vêm antes das ações.
-        for grant in list.as_array().unwrap()[9..].iter() {
+        for grant in list.as_array().unwrap()[11..].iter() {
             assert_eq!(grant["kind"], "action");
             assert_eq!(grant["granted"], true);
             assert_eq!(grant["origin"], "owner");
         }
 
-        // Membro sem nada além do "Enviar sons", que vem de entrada (v0.9).
+        // Membro sem nada além do "Enviar sons" (v0.9) e do "Clipar transmissões" (v1.1), que
+        // vêm de entrada.
         let (_, list) = call(
             &ctx.router,
             "GET",
@@ -2505,7 +2517,7 @@ mod painel {
         )
         .await;
         for grant in list.as_array().unwrap() {
-            if grant["key"] == "sons.enviar" {
+            if grant["key"] == "sons.enviar" || grant["key"] == "clipes.criar" {
                 assert_eq!(grant["granted"], true, "{grant}");
                 assert_eq!(grant["origin"], "direct", "{grant}");
                 continue;

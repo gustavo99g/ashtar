@@ -331,6 +331,20 @@ async fn quem_tem_ver_logs_le_os_arquivos_no_app() {
         .collect();
     assert!(received[0].1.includes(&ctx.owner.id) && received[0].1.includes(&bia_user.id));
 
+    // O id não é um caminho: um .zip de fora da pasta dos logs não se lê por aqui.
+    std::fs::copy(
+        ctx.data_dir.join("logs").join(format!("{id}.zip")),
+        ctx.data_dir.join("fora.zip"),
+    )
+    .unwrap();
+    for uri in [
+        "/api/logs/..%2Ffora/entries",
+        "/api/logs/..%2Ffora/entry?name=info.txt",
+    ] {
+        let (status, _) = call(&ctx.router, "GET", uri, Some(&bia), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+    }
+
     let uri = format!("/api/logs/{id}/entries");
     let (status, _) = call(&ctx.router, "GET", &uri, Some(&ana), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);

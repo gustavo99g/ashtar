@@ -28,6 +28,12 @@ pub use error::ApiError;
 /// O mesmo limite do `apiFetch`.
 const TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Se `url` é um link dos clipes guardados pela própria API, em desenvolvimento
+/// (`/api/clips/local/...`, sem o R2). Esses podem ser `http`, como a API local.
+pub fn is_local_clip_link(url: &str) -> bool {
+    config::api_url().is_some_and(|base| url.starts_with(&format!("{base}/api/clips/local/")))
+}
+
 /// Manda `body` em JSON para `path` (por exemplo `/api/auth/login`) e lê a resposta.
 pub async fn post<B, T>(app: &AppHandle, path: &str, body: &B) -> Result<T, ApiError>
 where

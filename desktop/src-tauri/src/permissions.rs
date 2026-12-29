@@ -12,11 +12,15 @@
 //! aplicativos da área de trabalho acessem o microfone" e "a câmera" do Windows (Privacidade)
 //! continuam valendo: se estiverem desligadas, o sistema bloqueia de qualquer jeito.
 
-use tauri::{App, Manager};
+use tauri::App;
+#[cfg(windows)]
+use tauri::Manager;
+#[cfg(windows)]
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_CAMERA,
     COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_STATE_ALLOW,
 };
+#[cfg(windows)]
 use webview2_com::PermissionRequestedEventHandler;
 
 /// Se `uri` é uma página do próprio app: o Vite do `pnpm app:dev` (`localhost`) ou o endereço que o
@@ -35,8 +39,13 @@ pub fn is_app_origin(uri: &str) -> bool {
     )
 }
 
+/// Fora do Windows não há WebView2 (ADR 0041): o WebKitGTK segue o comportamento dele.
+#[cfg(not(windows))]
+pub fn allow_media(_app: &App) {}
+
 /// Registra a resposta automática ao pedido de microfone e de câmera na janela principal. Falhar só
 /// deixa o aviso do WebView2 aparecer, como antes.
+#[cfg(windows)]
 pub fn allow_media(app: &App) {
     let Some(window) = app.get_webview_window("main") else {
         tracing::warn!("sem janela principal para liberar o microfone e a câmera");
@@ -57,6 +66,7 @@ pub fn allow_media(app: &App) {
 /// # Safety
 ///
 /// Só na thread do WebView2, com o `controller` válido.
+#[cfg(windows)]
 unsafe fn register(webview: &tauri::webview::PlatformWebview) -> windows::core::Result<()> {
     // SAFETY: o controller vem do Tauri e vale enquanto a janela existir.
     let core = unsafe { webview.controller().CoreWebView2()? };

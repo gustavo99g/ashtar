@@ -936,6 +936,17 @@ async fn o_video_toca_pelo_link_curto_com_range() {
     assert_eq!(bytes, &video[..4]);
     assert_eq!(headers["content-type"], "video/mp4");
 
+    // O `<video>` não manda a versão do app: com a versão mínima ligada, o link continua valendo.
+    let strict = app(
+        ctx.state.clone(),
+        Arc::new(ClientPolicy {
+            min_version: Some("99.0.0".parse().unwrap()),
+        }),
+    );
+    let request = Request::builder().uri(&path).body(Body::empty()).unwrap();
+    let response = strict.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
     // O link de outro arquivo, o vencido e o adulterado: 404.
     let other = path.replace(&id, image["id"].as_str().unwrap());
     let (status, _, _) = send(&ctx, "GET", &other, None, None, Body::empty()).await;

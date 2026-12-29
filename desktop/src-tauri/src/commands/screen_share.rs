@@ -14,10 +14,10 @@ use crate::{
     media::{
         audio::AudioMode,
         focus,
-        publisher::ShareTarget,
         quality::Quality,
         share::{ShareChange, ShareEvent, ShareManager, ShareRequest},
         sources::{self, CaptureSource, SourceRef},
+        target::ShareTarget,
         video::{StatsSnapshot, VideoConfig},
         EndReason,
     },

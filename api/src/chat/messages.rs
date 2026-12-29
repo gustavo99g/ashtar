@@ -541,7 +541,7 @@ async fn check_attachments(
         let usable: bool = sqlx::query_scalar(
             "SELECT EXISTS (
                 SELECT 1 FROM files f
-                WHERE f.id = ? AND f.uploader_id = ? AND f.kind = 'attachment'
+                WHERE f.id = ? AND f.uploader_id = ? AND f.kind IN ('attachment', 'clip')
                   AND NOT EXISTS (SELECT 1 FROM message_files mf WHERE mf.file_id = f.id)
                   AND NOT EXISTS (SELECT 1 FROM files p WHERE p.thumbnail_id = f.id))",
         )

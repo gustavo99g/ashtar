@@ -83,3 +83,8 @@ pub fn capture_still(_source: SourceRef) -> Result<(Vec<u8>, u32, u32), AppError
 pub fn copy_image(_owner: usize, _dib: &[u8], _png: &[u8]) -> Result<(), AppError> {
     Err(AppError::Unsupported("área de transferência"))
 }
+
+/// O AAC do clipe vem do Media Foundation: fora do Windows o clipe sai sem som.
+pub fn encode_aac(_pcm: &[i16]) -> Result<Vec<Vec<u8>>, AppError> {
+    Err(AppError::Unsupported("AAC"))
+}

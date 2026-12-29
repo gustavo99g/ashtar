@@ -6,6 +6,7 @@ export {
 	screenshotTarget,
 	takeScreenshot,
 } from "./call/screenshot";
+export { takeClip } from "./call/clip";
 export { VoiceRoom } from "./call/components/VoiceRoom";
 export {
 	focusShare,

@@ -25,7 +25,37 @@ use crate::error::ApiError;
 pub struct AttemptLimiter {
     max_failures: usize,
     window: Duration,
-    failures: Mutex<VecDeque<Instant>>,
+    attempts: Mutex<Attempts>,
+}
+
+#[derive(Default)]
+struct Attempts {
+    failures: VecDeque<Instant>,
+    /// As que ainda estão sendo conferidas: podem virar erro, então já ocupam lugar no limite.
+    running: usize,
+}
+
+/// Uma tentativa em andamento ([`AttemptLimiter::start`]). Ao sair do escopo, devolve o lugar.
+#[must_use = "a tentativa só conta enquanto este valor existe"]
+pub struct Attempt<'a> {
+    limiter: &'a AttemptLimiter,
+}
+
+impl Attempt<'_> {
+    /// A tentativa deu errado: conta na janela.
+    pub fn failed(self) {
+        self.failed_at(Instant::now());
+    }
+
+    fn failed_at(self, now: Instant) {
+        self.limiter.lock().failures.push_back(now);
+    }
+}
+
+impl Drop for Attempt<'_> {
+    fn drop(&mut self) {
+        self.limiter.lock().running -= 1;
+    }
 }
 
 impl AttemptLimiter {
@@ -33,7 +63,7 @@ impl AttemptLimiter {
         Self {
             max_failures,
             window,
-            failures: Mutex::new(VecDeque::new()),
+            attempts: Mutex::default(),
         }
     }
 
@@ -42,33 +72,33 @@ impl AttemptLimiter {
         Self::new(20, Duration::from_secs(10 * 60))
     }
 
-    /// `Err(TooManyAttempts)` se o limite da janela já foi atingido.
-    pub fn check(&self) -> Result<(), ApiError> {
-        self.check_at(Instant::now())
+    /// Começa uma tentativa, ou `Err(TooManyAttempts)` se o limite da janela já foi atingido.
+    ///
+    /// As em andamento contam junto com as erradas. Sem isso, mil pedidos ao mesmo tempo passariam
+    /// todos pela conferência antes de o primeiro erro ser anotado, e o código de pareamento só tem
+    /// 6 números.
+    pub fn start(&self) -> Result<Attempt<'_>, ApiError> {
+        self.start_at(Instant::now())
     }
 
-    /// Conta uma tentativa errada.
-    pub fn record_failure(&self) {
-        self.record_failure_at(Instant::now());
-    }
-
-    fn check_at(&self, now: Instant) -> Result<(), ApiError> {
-        let mut failures = self.failures.lock().unwrap();
-        while failures
+    fn start_at(&self, now: Instant) -> Result<Attempt<'_>, ApiError> {
+        let mut attempts = self.lock();
+        while attempts
+            .failures
             .front()
             .is_some_and(|t| now.duration_since(*t) >= self.window)
         {
-            failures.pop_front();
+            attempts.failures.pop_front();
         }
-        if failures.len() >= self.max_failures {
-            Err(ApiError::TooManyAttempts)
-        } else {
-            Ok(())
+        if attempts.failures.len() + attempts.running >= self.max_failures {
+            return Err(ApiError::TooManyAttempts);
         }
+        attempts.running += 1;
+        Ok(Attempt { limiter: self })
     }
 
-    fn record_failure_at(&self, now: Instant) {
-        self.failures.lock().unwrap().push_back(now);
+    fn lock(&self) -> std::sync::MutexGuard<'_, Attempts> {
+        self.attempts.lock().unwrap()
     }
 }
 
@@ -210,11 +240,25 @@ mod tests {
         let limiter = AttemptLimiter::new(2, Duration::from_secs(60));
         let start = Instant::now();
 
-        limiter.record_failure_at(start);
-        assert!(limiter.check_at(start).is_ok());
-        limiter.record_failure_at(start);
-        assert!(limiter.check_at(start).is_err());
+        limiter.start_at(start).unwrap().failed_at(start);
+        limiter.start_at(start).unwrap().failed_at(start);
+        assert!(limiter.start_at(start).is_err());
 
-        assert!(limiter.check_at(start + Duration::from_secs(60)).is_ok());
+        assert!(limiter.start_at(start + Duration::from_secs(60)).is_ok());
+    }
+
+    #[test]
+    fn as_tentativas_ao_mesmo_tempo_tambem_ocupam_o_limite() {
+        let limiter = AttemptLimiter::new(2, Duration::from_secs(60));
+
+        let first = limiter.start().unwrap();
+        let second = limiter.start().unwrap();
+        assert!(limiter.start().is_err());
+
+        // A que deu certo devolve o lugar; a errada fica na janela.
+        drop(first);
+        second.failed();
+        let _third = limiter.start().unwrap();
+        assert!(limiter.start().is_err());
     }
 }

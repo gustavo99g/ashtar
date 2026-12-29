@@ -55,6 +55,7 @@ import kotlinx.coroutines.withContext
 import livekit.org.webrtc.RtpParameters
 import livekit.org.webrtc.VideoFrame
 import livekit.org.webrtc.VideoSink
+import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -72,6 +73,9 @@ class StreamService : Service() {
     private var screenTrack: LocalScreencastVideoTrack? = null
     private var audioTrack: LocalAudioTrack? = null
     private var gameAudio: GameAudio? = null
+    /** Os últimos minutos para os clipes (ADR 0040); `null` se o codificador não abriu. */
+    private var recorder: ClipRecorder? = null
+    private var clips: Job? = null
     private var session: Job? = null
     private var watchdog: Job? = null
     private var publishOptions: VideoTrackPublishOptions? = null
@@ -150,6 +154,7 @@ class StreamService : Service() {
             )
             screenTrack = track
             track.addRenderer(frameCounter)
+            recorder = startRecorder(room, quality)?.also { track.addRenderer(it.sink) }
             track.startCapture()
             val options = VideoTrackPublishOptions(
                 name = name,
@@ -169,12 +174,15 @@ class StreamService : Service() {
                 return
             }
             val audio = store.gameAudio && startGameAudio(track)
+            gameAudio?.tap = recorder
 
             StreamState.set(StreamStatus.Live(grant.target, audio))
             refreshTile()
             liveLabel = grant.target.label
             notify(getString(R.string.notification_live, grant.target.label))
             watchdog = scope.launch { watch() }
+            val worker = ClipWorker(AshtarApi(store.apiUrl, token), recorder, File(cacheDir, "clipes-saida"))
+            clips = scope.launch { worker.run() }
 
             room.events.collect { event ->
                 when (event) {
@@ -201,6 +209,17 @@ class StreamService : Service() {
             Log.e(TAG, "a transmissão falhou", error)
             finish(getString(R.string.error_generic))
         }
+    }
+
+    /**
+     * O buffer dos clipes: um segundo codificador H.264 com a mesma resolução e o mesmo bitrate da
+     * transmissão, e o AAC do áudio do jogo. Se não abrir, a transmissão segue sem clipes.
+     */
+    private fun startRecorder(room: Room, quality: Quality): ClipRecorder? = try {
+        ClipRecorder(cacheDir, room.lkObjects.eglBase.eglBaseContext, quality.bitrateBps, quality.fps)
+    } catch (error: Exception) {
+        Log.w(TAG, "sem o buffer dos clipes", error)
+        null
     }
 
     /**
@@ -438,12 +457,18 @@ class StreamService : Service() {
         finished = true
         watchdog?.cancel()
         watchdog = null
+        clips?.cancel()
+        clips = null
         afterReconnect?.cancel()
         afterReconnect = null
         runCatching { wifiLock?.release() }
         wifiLock = null
         liveLabel = null
         audioTrack?.setAudioBufferCallback(null)
+        gameAudio?.tap = null
+        recorder?.let { buffer -> runCatching { screenTrack?.removeRenderer(buffer.sink) } }
+        recorder?.release()
+        recorder = null
         gameAudio?.release()
         gameAudio = null
         audioTrack = null

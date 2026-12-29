@@ -13,7 +13,7 @@
 use axum::extract::State;
 use axum::http::header::AUTHORIZATION;
 use axum::http::{HeaderMap, StatusCode};
-use livekit_protocol::WebhookEvent;
+use livekit_protocol::{DisconnectReason, ParticipantInfo, WebhookEvent};
 
 use super::calls::announce_ended;
 use crate::AppState;
@@ -54,6 +54,12 @@ pub fn room_update(event: &WebhookEvent) -> Option<RoomUpdate> {
 /// Os eventos que, numa sala de ligação, querem dizer que um dos dois saiu.
 const LEAVES: [&str; 2] = ["participant_left", "participant_connection_aborted"];
 
+/// Se quem saiu continua na sala por outra conexão: o app reconectou do zero, e o LiveKit derrubou a
+/// conexão antiga da mesma pessoa. Não é uma saída.
+fn replaced(participant: &ParticipantInfo) -> bool {
+    participant.disconnect_reason() == DisconnectReason::DuplicateIdentity
+}
+
 /// Se o evento, numa sala de ligação privada, encerra a ligação: a sala fechou,
 /// ou saiu a voz de alguém. A saída da tela (`:screen`) é só o fim da
 /// transmissão.
@@ -65,7 +71,7 @@ pub fn ends_call(event: &WebhookEvent) -> bool {
         && event
             .participant
             .as_ref()
-            .is_some_and(|p| !voice::is_screen_identity(&p.identity))
+            .is_some_and(|p| !voice::is_screen_identity(&p.identity) && !replaced(p))
 }
 
 /// Quem saiu da sala pela voz, se o evento é essa saída. Os aparelhos de transmissão dele caem
@@ -75,8 +81,10 @@ pub fn voice_left(event: &WebhookEvent) -> Option<(String, String)> {
         return None;
     }
     let room = event.room.as_ref()?.name.clone();
-    let identity = &event.participant.as_ref()?.identity;
-    (!voice::is_screen_identity(identity)).then(|| (room, identity.clone()))
+    let participant = event.participant.as_ref()?;
+    let identity = &participant.identity;
+    (!voice::is_screen_identity(identity) && !replaced(participant))
+        .then(|| (room, identity.clone()))
 }
 
 /// Encerra a ligação da conversa `dm`, se o evento pede e ela está atendida.
@@ -185,7 +193,7 @@ pub(crate) async fn reread(state: AppState, room: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use livekit_protocol::{ParticipantInfo, Room};
+    use livekit_protocol::Room;
 
     fn event(name: &str, room: Option<&str>) -> WebhookEvent {
         WebhookEvent {
@@ -242,6 +250,16 @@ mod tests {
         )));
         assert!(!ends_call(&with_participant("participant_joined", "kid")));
         assert!(!ends_call(&with_participant("track_unpublished", "kid")));
+    }
+
+    #[test]
+    fn reconectar_do_zero_nao_e_sair() {
+        let mut event = with_participant("participant_left", "kid");
+        if let Some(participant) = event.participant.as_mut() {
+            participant.set_disconnect_reason(DisconnectReason::DuplicateIdentity);
+        }
+        assert!(!ends_call(&event));
+        assert!(voice_left(&event).is_none());
     }
 
     #[test]

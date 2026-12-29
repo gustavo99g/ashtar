@@ -22,3 +22,13 @@ if (!("AnimationEvent" in window)) {
 		writable: true,
 	});
 }
+
+// O jsdom não tem WebRTC. O app confere o `RTCPeerConnection` para dizer que a voz não funciona
+// no WebKitGTK sem WebRTC (ADR 0041); nos testes a voz existe, com o LiveKit de mentira de cada um.
+if (!("RTCPeerConnection" in window)) {
+	Object.defineProperty(window, "RTCPeerConnection", {
+		value: class RTCPeerConnection {},
+		writable: true,
+		configurable: true,
+	});
+}

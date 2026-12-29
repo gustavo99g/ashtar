@@ -13,7 +13,12 @@ import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 import { Slider } from "@/components/ui/slider";
 import { Spinner } from "@/components/ui/spinner";
 import { Avatar } from "@/features/identity";
-import { shareKey } from "@/features/screen-share";
+import { ClipButton } from "@/features/clips";
+import {
+	deviceOfShareKey,
+	shareKey,
+	shareOwner,
+} from "@/features/screen-share";
 import { cn } from "@/lib/utils";
 import {
 	CameraVideo,
@@ -181,6 +186,11 @@ export function ScreenStage({
 						<InboundStatsButton share={share} />
 						<CopyFrameButton
 							videoOf={() => box.current?.querySelector("video") ?? null}
+						/>
+						{/* Só a tela do computador tem o buffer dos clipes (ADR 0040). */}
+						<ClipButton
+							streamerId={shareOwner(owner)}
+							deviceId={deviceOfShareKey(owner) ?? undefined}
 						/>
 					</>
 				)}

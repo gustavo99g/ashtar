@@ -8,9 +8,5 @@
 fn main() {
     let log_file = desktop_lib::logging::init();
 
-    #[cfg(target_os = "windows")]
     desktop_lib::run(log_file);
-
-    #[cfg(not(target_os = "windows"))]
-    drop(log_file);
 }

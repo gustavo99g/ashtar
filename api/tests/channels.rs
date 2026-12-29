@@ -104,7 +104,7 @@ async fn layout(ctx: &Ctx, token: &str) -> Value {
     body
 }
 
-/// A lista como texto curto: `topo[..] Texto[geral] Voz[Sala]`, pelos nomes.
+/// A lista como texto curto: `topo[..] Texto[geral,clipes] Voz[Sala]`, pelos nomes.
 fn shape(layout: &Value) -> String {
     let names = |list: &Value| -> String {
         list.as_array()
@@ -165,8 +165,9 @@ async fn a_lista_comeca_com_o_geral_e_a_sala() {
     let ctx = setup().await;
     let ana = join(&ctx, "Ana", 2, false).await;
     let list = layout(&ctx, &ana).await;
-    assert_eq!(list["version"], 1);
-    assert_eq!(shape(&list), "topo[] Texto[geral] Voz[Sala]");
+    // A versão 2: a migração dos clipes (0021) criou o #clipes.
+    assert_eq!(list["version"], 2);
+    assert_eq!(shape(&list), "topo[] Texto[geral,clipes] Voz[Sala]");
     assert_eq!(list["categories"][1]["channels"][0]["id"], "sala");
     assert_eq!(list["categories"][1]["channels"][0]["kind"], "voice");
     assert_eq!(
@@ -262,8 +263,11 @@ async fn criar_e_editar_canal() {
     assert_eq!(created["topic"], "Só jogos");
     assert_eq!(created["kind"], "text");
     let list = layout(&ctx, owner).await;
-    assert_eq!(shape(&list), "topo[] Texto[geral,jogos-online] Voz[Sala]");
-    assert_eq!(list["version"], 2);
+    assert_eq!(
+        shape(&list),
+        "topo[] Texto[geral,clipes,jogos-online] Voz[Sala]"
+    );
+    assert_eq!(list["version"], 3);
 
     // Sem categoria vai para o topo; categoria arquivada ou inventada, 404.
     let (_, solto) = create_channel(&ctx, owner, json!({ "name": "avisos" })).await;
@@ -331,7 +335,7 @@ async fn arquivar_e_desarquivar_canal() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(
         shape(&layout(&ctx, owner).await),
-        "topo[] Texto[geral] Voz[Sala]"
+        "topo[] Texto[geral,clipes] Voz[Sala]"
     );
     let (_, archived) = call(
         &ctx.router,
@@ -369,7 +373,7 @@ async fn arquivar_e_desarquivar_canal() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(
         shape(&layout(&ctx, owner).await),
-        "topo[] Texto[geral,jogos] Voz[Sala]"
+        "topo[] Texto[geral,clipes,jogos] Voz[Sala]"
     );
 }
 
@@ -391,7 +395,7 @@ async fn arquivar_categoria_leva_os_canais_para_o_topo() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(
         shape(&layout(&ctx, owner).await),
-        "topo[avisos,geral] Voz[Sala]"
+        "topo[avisos,geral,clipes] Voz[Sala]"
     );
     let (_, archived) = call(
         &ctx.router,
@@ -414,7 +418,7 @@ async fn arquivar_categoria_leva_os_canais_para_o_topo() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(
         shape(&layout(&ctx, owner).await),
-        "topo[avisos,geral] Voz[Sala] Texto[]"
+        "topo[avisos,geral,clipes] Voz[Sala] Texto[]"
     );
 
     // Categoria nova e renomear.
@@ -427,7 +431,10 @@ async fn arquivar_categoria_leva_os_canais_para_o_topo() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
-    assert_eq!(shape(&list), "topo[avisos,geral] Voz[Sala] Texto[] Jogos[]");
+    assert_eq!(
+        shape(&list),
+        "topo[avisos,geral,clipes] Voz[Sala] Texto[] Jogos[]"
+    );
     let (status, _) = call(
         &ctx.router,
         "PATCH",
@@ -439,7 +446,7 @@ async fn arquivar_categoria_leva_os_canais_para_o_topo() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(
         shape(&layout(&ctx, owner).await),
-        "topo[avisos,geral] Voz e vídeo[Sala] Texto[] Jogos[]"
+        "topo[avisos,geral,clipes] Voz e vídeo[Sala] Texto[] Jogos[]"
     );
 }
 
@@ -457,9 +464,9 @@ async fn reordenar_confere_a_versao_e_a_lista() {
 
     // A Voz vem primeiro, e o jogos sobe para o topo.
     let mut order = order_of(&list);
-    let jogos = order["categories"][0]["channels"][1].clone();
+    let jogos = order["categories"][0]["channels"][2].clone();
     order["top"] = json!([jogos]);
-    order["categories"][0]["channels"] = json!(["geral"]);
+    order["categories"][0]["channels"] = json!(["geral", "clipes"]);
     let texto = order["categories"][0].clone();
     order["categories"][0] = order["categories"][1].clone();
     order["categories"][1] = texto;
@@ -472,7 +479,7 @@ async fn reordenar_confere_a_versao_e_a_lista() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{applied}");
-    assert_eq!(shape(&applied), "topo[jogos] Voz[Sala] Texto[geral]");
+    assert_eq!(shape(&applied), "topo[jogos] Voz[Sala] Texto[geral,clipes]");
     assert_eq!(applied["version"], list["version"].as_i64().unwrap() + 1);
 
     // A mesma versão de novo: alguém já mudou (foi este mesmo pedido).
@@ -512,7 +519,7 @@ async fn reordenar_confere_a_versao_e_a_lista() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(
         shape(&layout(&ctx, owner).await),
-        "topo[jogos] Voz[Sala] Texto[geral]"
+        "topo[jogos] Voz[Sala] Texto[geral,clipes]"
     );
 }
 
@@ -608,7 +615,10 @@ async fn criar_e_editar_sala_de_voz() {
     assert_eq!(created["name"], "Squad do Kid", "o nome é livre");
     assert_eq!(created["topic"], Value::Null);
     let list = layout(&ctx, owner).await;
-    assert_eq!(shape(&list), "topo[] Texto[geral] Voz[Sala,Squad do Kid]");
+    assert_eq!(
+        shape(&list),
+        "topo[] Texto[geral,clipes] Voz[Sala,Squad do Kid]"
+    );
 
     // Sala de voz não tem tópico, nem ao criar nem ao editar; o nome segue a regra do rótulo.
     let (status, _) = create_channel(

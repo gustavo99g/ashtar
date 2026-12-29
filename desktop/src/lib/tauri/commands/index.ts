@@ -13,6 +13,7 @@ export * from "./overlay";
 export * from "./power";
 export * from "./presence";
 export * from "./screen-share";
+export * from "./clips";
 export * from "./screenshot";
 export * from "./shortcuts";
 export * from "./thumbnails";

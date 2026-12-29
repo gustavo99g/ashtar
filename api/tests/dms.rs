@@ -364,7 +364,7 @@ async fn a_conversa_nunca_entra_na_lista_de_canais() {
         "version": version,
         "top": [],
         "categories": [
-            { "id": "texto", "channels": ["geral"] },
+            { "id": "texto", "channels": ["geral", "clipes"] },
             { "id": "voz", "channels": ["sala"] },
         ],
     });
@@ -381,7 +381,7 @@ async fn a_conversa_nunca_entra_na_lista_de_canais() {
         "version": version + 1,
         "top": [dm],
         "categories": [
-            { "id": "texto", "channels": ["geral"] },
+            { "id": "texto", "channels": ["geral", "clipes"] },
             { "id": "voz", "channels": ["sala"] },
         ],
     });

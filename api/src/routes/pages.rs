@@ -65,10 +65,10 @@ pub async fn download(State(state): State<AppState>) -> Redirect {
 /// escolhe o título da aba quando o convite não vale: valendo, a página segue o
 /// tipo de verdade do convite.
 async fn invite_page(state: &AppState, code: &str, path_kind: InviteKind) -> Response {
-    if state.limiter.check().is_err() {
+    let Ok(attempt) = state.limiter.start() else {
         let html = blocked_page(&state.public_url, path_kind);
         return html_response(StatusCode::TOO_MANY_REQUESTS, html);
-    }
+    };
     let now = now();
     match invites::preview(&state.db, code, now).await {
         Ok(preview) => {
@@ -79,7 +79,7 @@ async fn invite_page(state: &AppState, code: &str, path_kind: InviteKind) -> Res
             html_response(StatusCode::OK, html)
         }
         Err(ApiError::InvalidInvite(reason)) => {
-            state.limiter.record_failure();
+            attempt.failed();
             // 200, para o chat ainda montar o cartão com o motivo.
             let html = invalid_page(&state.public_url, path_kind, reason);
             html_response(StatusCode::OK, html)

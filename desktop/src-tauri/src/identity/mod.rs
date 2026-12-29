@@ -3,7 +3,8 @@
 //! [`device_key`] é a única porta. Ela lê o UUID do sistema e o serial da placa-mãe na tabela
 //! SMBIOS (`smbios.rs`); se os dois servem, a chave é o hash deles (`key.rs`). Se algum é
 //! genérico, ou a tabela não dá para ler, a chave é aleatória: 32 bytes gerados uma vez e
-//! guardados no Gerenciador de Credenciais do Windows (`windows.rs`).
+//! guardados no Gerenciador de Credenciais do Windows (`windows.rs`). No Linux (ADR 0041) a chave
+//! é sempre a aleatória, num arquivo do usuário com permissão 600.
 //!
 //! Regras:
 //!
@@ -31,26 +32,57 @@ use tracing::{info, warn};
 #[cfg(target_os = "windows")]
 use self::windows as platform;
 
-/// Fora do Windows não há tabela nem cofre: o app só roda no Windows, e isto só existe para o
-/// crate compilar nos testes de outras plataformas.
+/// Fora do Windows (ADR 0041) a tabela SMBIOS só se lê como root, então a chave é sempre a
+/// aleatória, guardada num arquivo que só o usuário lê: `~/.local/share/<credencial>` (ou o
+/// `$XDG_DATA_HOME`), com permissão 600.
 #[cfg(not(target_os = "windows"))]
 mod platform {
     use std::io;
-
-    fn unsupported() -> io::Error {
-        io::Error::new(io::ErrorKind::Unsupported, "só no Windows")
-    }
+    use std::path::PathBuf;
 
     pub fn read_smbios() -> io::Result<Vec<u8>> {
-        Err(unsupported())
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "a tabela SMBIOS só no Windows",
+        ))
     }
 
-    pub fn read_credential(_target: &str) -> io::Result<Option<Vec<u8>>> {
-        Err(unsupported())
+    /// Onde fica a credencial `target` (`com.gustavo99g.ashtar/device-key`).
+    fn path_of(target: &str) -> io::Result<PathBuf> {
+        let base = std::env::var_os("XDG_DATA_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share"))
+            })
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "sem HOME"))?;
+        Ok(base.join(target))
     }
 
-    pub fn write_credential(_target: &str, _blob: &[u8]) -> io::Result<()> {
-        Err(unsupported())
+    pub fn read_credential(target: &str) -> io::Result<Option<Vec<u8>>> {
+        match std::fs::read(path_of(target)?) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn write_credential(target: &str, blob: &[u8]) -> io::Result<()> {
+        use std::io::Write;
+        #[cfg(unix)]
+        use std::os::unix::fs::OpenOptionsExt;
+
+        let path = path_of(target)?;
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        options.mode(0o600);
+        let mut file = options.open(&path)?;
+        file.write_all(blob)?;
+        file.sync_all()
     }
 }
 

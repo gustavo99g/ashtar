@@ -72,6 +72,9 @@ pub fn is_public(ip: IpAddr) -> bool {
                 || (s[0] == 0x2001 && s[1] == 0x0db8)
                 // 64:ff9b::/96, o NAT64 (pode esconder um IPv4 interno)
                 || (s[0] == 0x0064 && s[1] == 0xff9b)
+                // 2002::/16 (6to4) e 2001::/32 (Teredo), que também levam um IPv4 dentro
+                || s[0] == 0x2002
+                || (s[0] == 0x2001 && s[1] == 0)
                 // ::/96, o IPv4 compatível antigo
                 || (s[0..6] == [0; 6]))
         }
@@ -257,6 +260,8 @@ mod tests {
             "::ffff:127.0.0.1",
             "::ffff:10.0.0.1",
             "64:ff9b::a00:1",
+            "2002:a00:1::1",
+            "2001:0:a00:1::1",
             "::7f00:1",
         ] {
             assert!(!is_public(private.parse().unwrap()), "{private}");

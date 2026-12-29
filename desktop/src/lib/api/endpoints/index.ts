@@ -20,6 +20,18 @@ export {
 	updateChannel,
 } from "./channels";
 export {
+	createClip,
+	discardClip,
+	failClip,
+	finishClip,
+	getClip,
+	getClipDraft,
+	listClipDrafts,
+	publishClip,
+	startClipPublish,
+	startClipUpload,
+} from "./clips";
+export {
 	acceptCall,
 	type CallHangup,
 	hangUpCall,

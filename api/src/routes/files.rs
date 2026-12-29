@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use super::auth::CurrentUser;
 use crate::AppState;
+use crate::clips;
 use crate::db::now;
 use crate::error::ApiError;
 use crate::files::{self, FileKind, FileView, NewFile};
@@ -47,7 +48,7 @@ pub async fn upload(
 ) -> Result<(StatusCode, Json<FileView>), ApiError> {
     let Query(query) = query
         .map_err(|_| ApiError::InvalidRequest("O pedido não está no formato esperado.".into()))?;
-    if query.kind == FileKind::Preview {
+    if matches!(query.kind, FileKind::Preview | FileKind::Clip) {
         return Err(ApiError::InvalidRequest(
             "Esse tipo de arquivo não se envia.".into(),
         ));
@@ -154,7 +155,7 @@ pub async fn upload(
 
 /// O `Content-Disposition` com o nome original (`filename*` em UTF-8, e um `filename` ASCII para
 /// quem não entende o outro).
-fn disposition(inline: bool, name: &str) -> HeaderValue {
+pub(crate) fn disposition(inline: bool, name: &str) -> HeaderValue {
     let ascii: String = name
         .chars()
         .map(|c| {
@@ -195,7 +196,25 @@ pub async fn download(
     if !files::can_read(&state.db, &user, &file).await? {
         return Err(not_found());
     }
+    if file.kind == FileKind::Clip {
+        // O clipe fica no R2: o "Baixar" segue para o link assinado (ADR 0040).
+        let url = clip_url(&state, &file, Some(&file.name)).await?;
+        return Ok(axum::response::Redirect::temporary(&url).into_response());
+    }
     serve(&state, &file, &headers).await
+}
+
+/// O link assinado do R2 para o clipe `file` (10 minutos).
+async fn clip_url(
+    state: &AppState,
+    file: &files::FileRecord,
+    download: Option<&str>,
+) -> Result<String, ApiError> {
+    let storage = state.clips.as_ref().ok_or(ApiError::ClipsOff)?;
+    let key = clips::key_of_file(&state.db, &file.id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("Esse arquivo não existe.".into()))?;
+    Ok(storage.read_url(&key, clips::READ_LINK, download))
 }
 
 /// Quanto tempo vale o link do vídeo, em segundos.
@@ -205,9 +224,15 @@ pub const LINK_SECS: i64 = 10 * 60;
 #[derive(Debug, serde::Serialize, ts_rs::TS)]
 #[ts(export, export_to = "index.ts")]
 pub struct FileLink {
-    /// O caminho na API (`/api/files/{id}/stream?...`), sem o endereço.
+    /// O caminho na API (`/api/files/{id}/stream?...`), sem o endereço. Vazio no clipe, que vem
+    /// pelo `url`.
     pub path: String,
     pub expires_at: i64,
+    /// O endereço inteiro, quando o vídeo não está na API: o link assinado do R2 de um clipe (ADR
+    /// 0040). O app usa este no lugar do `path`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub url: Option<String>,
 }
 
 /// `POST /api/files/{id}/link`: um link que vale 10 minutos só para este arquivo, sem o token
@@ -226,10 +251,19 @@ pub async fn link(
         return Err(ApiError::InvalidRequest("Só o vídeo ganha link.".into()));
     }
     let expires_at = now() + LINK_SECS;
+    if file.kind == FileKind::Clip {
+        let url = clip_url(&state, &file, None).await?;
+        return Ok(Json(FileLink {
+            path: String::new(),
+            expires_at,
+            url: Some(url),
+        }));
+    }
     let sig = files::sign_link(state.link_key.as_slice(), &file.id, expires_at);
     Ok(Json(FileLink {
         path: format!("/api/files/{}/stream?exp={expires_at}&sig={sig}", file.id),
         expires_at,
+        url: None,
     }))
 }
 

@@ -46,6 +46,12 @@ pub enum ErrorKind {
     FileTooLarge,
     /// O disco do servidor tem menos de 1 GB livre (507, ADR 0031).
     DiskFull,
+    /// Os clipes não estão configurados no servidor (503, ADR 0040).
+    ClipsOff,
+    /// Clipes demais na última hora (429, ADR 0040).
+    TooManyClips,
+    /// O espaço dos clipes no R2 chegou ao teto (507, ADR 0040).
+    ClipsFull,
 }
 
 /// Por que um convite foi recusado (v0.9): o app e a página do link mostram o motivo certo, em vez de juntar
@@ -147,6 +153,19 @@ pub enum ApiError {
     FileTooLarge(&'static str),
     #[error("O servidor está sem espaço. O dono já foi avisado.")]
     DiskFull,
+    #[error("Os clipes não estão ligados no servidor. Avise o dono do grupo.")]
+    ClipsOff,
+    #[error("Calma: muitos clipes na última hora. Espere um pouco.")]
+    TooManyClips,
+    #[error(
+        "O espaço dos clipes acabou. Apague clipes antigos no #clipes ou avise o dono do grupo."
+    )]
+    ClipsFull,
+    /// O armazenamento dos clipes (o R2) não respondeu ou recusou. O detalhe vai só para o log.
+    #[error(
+        "Não foi possível falar com o armazenamento dos clipes agora. Tente de novo em instantes."
+    )]
+    Storage(String),
     /// Um erro de disco ao gravar ou ler um arquivo. O detalhe vai só para o log.
     #[error(
         "Algo deu errado no servidor. Tente de novo em instantes; se continuar, avise o dono do grupo."
@@ -184,6 +203,10 @@ impl ApiError {
             Self::Timeout => (StatusCode::GATEWAY_TIMEOUT, ErrorKind::Timeout),
             Self::FileTooLarge(_) => (StatusCode::PAYLOAD_TOO_LARGE, ErrorKind::FileTooLarge),
             Self::DiskFull => (StatusCode::INSUFFICIENT_STORAGE, ErrorKind::DiskFull),
+            Self::ClipsOff => (StatusCode::SERVICE_UNAVAILABLE, ErrorKind::ClipsOff),
+            Self::TooManyClips => (StatusCode::TOO_MANY_REQUESTS, ErrorKind::TooManyClips),
+            Self::ClipsFull => (StatusCode::INSUFFICIENT_STORAGE, ErrorKind::ClipsFull),
+            Self::Storage(_) => (StatusCode::BAD_GATEWAY, ErrorKind::Internal),
             Self::Internal(_) | Self::Config(_) | Self::LiveKit(_) | Self::Io(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, ErrorKind::Internal)
             }
@@ -207,6 +230,7 @@ impl IntoResponse for ApiError {
             Self::Internal(error) => eprintln!("erro interno: {error}"),
             Self::Config(message) => eprintln!("configuração: {message}"),
             Self::LiveKit(message) => eprintln!("livekit: {message}"),
+            Self::Storage(message) => eprintln!("clipes (r2): {message}"),
             Self::Io(error) => eprintln!("disco: {error}"),
             _ => {}
         }

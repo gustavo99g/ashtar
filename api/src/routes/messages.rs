@@ -198,7 +198,7 @@ fn spawn_previews(state: &AppState, channel: &Readable, message: &Message) {
 
 /// Manda `event` para quem lê `channel`: num canal de texto, quem acessa o canal
 /// (todos, se ele não é restrito); numa conversa privada, só os dois.
-async fn publish(
+pub(crate) async fn publish(
     state: &AppState,
     channel: &Readable,
     event: &ServerEvent,
@@ -277,14 +277,24 @@ pub async fn hide_previews(
     Ok(Json(message))
 }
 
-/// `DELETE /api/messages/{id}`: 204. O autor, ou o dono numa mensagem de canal.
+/// `DELETE /api/messages/{id}`: 204. O autor, ou o dono numa mensagem de canal; no #clipes,
+/// também quem tem "Gerenciar clipes".
 pub async fn delete(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     let (channel, message) = readable_message(&state, &user, &id).await?;
-    if !messages::can_delete(&channel, &user, &message) {
+    // No #clipes, quem tem "Gerenciar clipes" apaga os clipes dos outros (ADR 0040).
+    let manages_clips = message.channel_id == crate::clips::CHANNEL_ID
+        && message.kind == messages::MessageKind::Text
+        && crate::identity::permissions::has(
+            &state.db,
+            &user,
+            crate::identity::permissions::Permission::ManageClips,
+        )
+        .await?;
+    if !messages::can_delete(&channel, &user, &message) && !manages_clips {
         return Err(ApiError::Forbidden);
     }
     let released = messages::delete(&state.db, &message.id).await?;

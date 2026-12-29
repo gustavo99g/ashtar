@@ -576,6 +576,10 @@ fn validate_channel_id(channel_id: &str) -> Result<(), ApiError> {
     }
 }
 
+/// O token só serve para entrar: dentro da sala, o LiveKit renova o dele. O padrão são 6 horas, e nesse
+/// tempo quem foi removido, desconectado ou silenciado voltaria com o token antigo, sem passar pela API.
+const VOICE_TOKEN_TTL: Duration = Duration::from_secs(10 * 60);
+
 /// Monta o token da sala. `can_update_own_metadata` fica desligado: o
 /// participante não consegue trocar o próprio nome ou metadados lá dentro. Com a moderação
 /// (`imposed`), a entrada já nasce travada: sem o microfone nas fontes, ou sem receber o áudio.
@@ -592,6 +596,7 @@ fn create_voice_token(
         .with_identity(user_id)
         .with_name(display_name)
         .with_metadata(metadata)
+        .with_ttl(VOICE_TOKEN_TTL)
         .with_grants(VideoGrants {
             room_join: true,
             room: channel_id.to_owned(),

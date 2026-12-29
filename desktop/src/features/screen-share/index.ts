@@ -21,6 +21,7 @@ export { type ShareNotice, shareNotice } from "./model/notices";
 export {
 	compareShares,
 	decodeShareQuality,
+	deviceOfShareKey,
 	encodeShareQuality,
 	isDeviceShareKey,
 	isScreenIdentity,

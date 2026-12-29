@@ -151,7 +151,8 @@ pub async fn entries(
     Path(id): Path<String>,
 ) -> Result<Json<Vec<logs::LogEntry>>, ApiError> {
     require_logs(&state, &user).await?;
-    let bytes = logs::read(&state.data_dir, &id)
+    let report = logs::find(&state.db, &id).await?.ok_or_else(not_found)?;
+    let bytes = logs::read(&state.data_dir, &report.id)
         .await
         .ok_or_else(not_found)?;
     Ok(Json(logs::entries(&bytes)?))
@@ -174,7 +175,8 @@ pub async fn entry(
     require_logs(&state, &user).await?;
     let Query(query) = query
         .map_err(|_| ApiError::InvalidRequest("O pedido não está no formato esperado.".into()))?;
-    let bytes = logs::read(&state.data_dir, &id)
+    let report = logs::find(&state.db, &id).await?.ok_or_else(not_found)?;
+    let bytes = logs::read(&state.data_dir, &report.id)
         .await
         .ok_or_else(not_found)?;
     logs::entry_text(&bytes, &query.name)?

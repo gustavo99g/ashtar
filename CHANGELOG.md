@@ -1,5 +1,19 @@
 # O que há de novo no Ashtar
 
+## 1.1.0
+
+- Clipes: assistindo uma transmissão em foco, aperte Clipar e os últimos 2 minutos dela abrem no editor de clipes. Arraste as alças douradas para escolher o trecho exato, dê um título se quiser e publique: o clipe vai para o novo canal #clipes, com o seu nome e o de quem transmitia.
+- Enquanto os 2 minutos chegam, o editor mostra o progresso, e você já pode escrever o título. Fechar guarda o clipe em Rascunhos, no topo do #clipes; o rascunho é só seu e some em 24 horas se não for publicado.
+- Ctrl + Shift + K clipa de qualquer janela a transmissão em foco, a que você assiste ou a sua. O clipe vai para Rascunhos e um aviso abre o editor. Dá para trocar o atalho em Configurações › Atalhos.
+- Quem transmite recebe um aviso quando alguém clipa, e quem clipou fica sabendo quando o clipe está pronto para editar ou por que não saiu.
+- A transmissão do Odin também clipa: o Transmissor guarda os últimos 2 minutos e envia o rascunho sozinho. Atualize o Transmissor no aparelho.
+- No #clipes, o clipe toca como qualquer vídeo do chat: responda, reaja, fixe, encaminhe e baixe.
+- O Ashtar começou a funcionar no Linux, por enquanto só com o chat: a voz e a transmissão ainda não funcionam lá.
+- Quem aperta mutar enquanto ainda está entrando na sala agora entra mutado de verdade. Antes, o botão mostrava mutado com o microfone aberto.
+- Uma mensagem que você manda bem na hora em que a conexão caiu não esconde mais o que os outros mandaram logo antes.
+- Uma ligação não termina mais sozinha quando a conexão de alguém cai e volta.
+- Arquivos com nome muito comprido são baixados com a extensão certa.
+
 ## 1.0.0
 
 - O Ashtar chegou à 1.0, e eu não sei bem como agradecer do tamanho que vocês merecem. Lá em agosto ele era só uma ideia meio maluca: fazer um lugar nosso, para jogar e transmitir juntos sem a imagem travar. Foram quatro meses, muitas madrugadas, muita coisa quebrando na pior hora e muita vontade de desistir que passou quando eu via vocês entrando na sala de novo. Hoje ele tem nome, se atualiza sozinho, tem ligações, salas, várias transmissões ao mesmo tempo, soundboard e agora o overlay, mas o que eu mais gosto nele não está em nenhuma dessas linhas: são as noites que a gente passou aqui dentro, rindo, jogando, reclamando e assistindo junto. Obrigado por cada teste, cada print de erro, cada "caiu de novo", por terem tido paciência com cada versão quebrada e por terem confiado em uma coisa feita em casa. Cada linha desse código tem um pouco de vocês. Esta versão é de vocês. Nos vemos na sala. ❤️

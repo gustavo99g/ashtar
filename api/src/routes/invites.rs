@@ -66,10 +66,10 @@ pub async fn preview(
     State(state): State<AppState>,
     Path(code): Path<String>,
 ) -> Result<Json<InvitePreviewView>, ApiError> {
-    state.limiter.check()?;
+    let attempt = state.limiter.start()?;
     let result = invites::preview(&state.db, &code, now()).await;
     if matches!(result, Err(ApiError::InvalidInvite(_))) {
-        state.limiter.record_failure();
+        attempt.failed();
     }
     let preview = result?;
     let person = NameView::from(&preview.person);

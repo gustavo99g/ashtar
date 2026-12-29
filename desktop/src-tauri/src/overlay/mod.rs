@@ -137,8 +137,8 @@ pub struct Overlay {
     runtime: Mutex<Runtime>,
 }
 
-/// Cria a janela do overlay, escondida, e começa a tarefa. Falhar só deixa o app sem overlay.
-pub fn create(app: &App) -> Arc<Overlay> {
+/// Cria a janela do overlay, escondida. Falhar só deixa o app sem overlay.
+fn create_window(app: &App) {
     let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("overlay.html".into()))
         .title("Ashtar overlay")
         .inner_size(1.0, 1.0)
@@ -158,6 +158,17 @@ pub fn create(app: &App) -> Arc<Overlay> {
         }
         Err(error) => warn!(%error, "não foi possível criar a janela do overlay"),
     }
+}
+
+/// Cria o overlay: a janela e a tarefa dele.
+///
+/// Só o Windows tem as duas (ADR 0041). No Linux a janela derrubava o app ao abrir: deixar o mouse
+/// passar por uma janela ainda escondida é um `unwrap` em `None` no `tao` (GTK). O estado existe
+/// nos dois, porque os comandos das Configurações usam.
+pub fn create(app: &App) -> Arc<Overlay> {
+    if cfg!(windows) {
+        create_window(app);
+    }
     let dir = app
         .path()
         .app_data_dir()
@@ -169,6 +180,9 @@ pub fn create(app: &App) -> Arc<Overlay> {
         file,
         runtime: Mutex::new(Runtime::default()),
     });
+    if !cfg!(windows) {
+        return overlay;
+    }
     let task = Arc::clone(&overlay);
     if let Err(error) = std::thread::Builder::new()
         .name("overlay".into())

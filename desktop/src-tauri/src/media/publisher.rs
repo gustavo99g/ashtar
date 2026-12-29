@@ -34,7 +34,6 @@ use livekit::webrtc::video_frame::{
 };
 use livekit::webrtc::video_source::native::NativeVideoSource;
 use livekit::webrtc::video_source::{RtcVideoSource, VideoResolution};
-use serde::Deserialize;
 use tauri::async_runtime;
 use tracing::{info, warn};
 
@@ -44,29 +43,7 @@ use super::video::{EncoderKind, VideoCommand, VideoControl, VideoFormat, MAX_FPS
 use super::{AudioSink, SinkStatus, AUDIO_CHANNELS, AUDIO_SAMPLE_RATE};
 use crate::error::AppError;
 
-/// Onde e como entrar: a URL do servidor e o token da `:screen` (o frontend pede à API), e o nome
-/// da trilha (`shareTrackName` do frontend, que todo mundo na sala lê).
-#[derive(Clone, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ShareTarget {
-    pub url: String,
-    pub token: String,
-    pub track_name: String,
-}
-
-impl std::fmt::Debug for ShareTarget {
-    /// Sem o token: ele vai para o log junto com o resto.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ShareTarget")
-            .field("url", &self.url)
-            .field("track_name", &self.track_name)
-            .finish_non_exhaustive()
-    }
-}
-
-/// O maior bitrate que a trilha anuncia: o do preset mais caro. A LiveKit nunca pede mais que
-/// isso; o pipeline ainda limita ao do preset atual.
-pub const MAX_BITRATE_BPS: u32 = 10_000_000;
+pub use super::target::{ShareTarget, MAX_BITRATE_BPS};
 /// De quanto em quanto tempo os pedidos da LiveKit (keyframe, bitrate) são lidos.
 const REQUESTS_EVERY: Duration = Duration::from_millis(20);
 /// 10 ms de áudio, por canal.

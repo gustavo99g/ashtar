@@ -267,8 +267,8 @@ async fn marcar_como_lido_pede_uma_mensagem_do_canal_e_um_canal_que_se_le() {
         .fetch_one(&ctx.db)
         .await
         .unwrap();
-    // Só o ponteiro do #geral, que ela ganhou ao entrar.
-    assert_eq!(rows, 1);
+    // Só os ponteiros do #geral e do #clipes, que ela ganhou ao entrar.
+    assert_eq!(rows, 2);
 }
 
 #[tokio::test]

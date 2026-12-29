@@ -15,6 +15,7 @@ import { Toaster } from "@/components/ui/toast";
 import { resetCalls } from "@/features/calls";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { clearOutbox } from "@/features/chat";
+import { ClipEditorHost } from "@/features/clips";
 import { clearOpenDms } from "@/features/dms";
 import { clearUnread } from "@/features/unread";
 import { SessionWatcher } from "@/features/identity";
@@ -61,6 +62,7 @@ export function App() {
 						<RouterProvider router={router} />
 						<UpdateNotice />
 						<WhatsNewDialog />
+						<ClipEditorHost />
 					</AppToaster>
 				</TooltipProvider>
 			</VoiceProvider>

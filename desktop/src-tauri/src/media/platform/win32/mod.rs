@@ -4,6 +4,7 @@
 //! `windows`, que é dependência direta do projeto: o erro do compilador nesse
 //! tipo de conflito é confuso.
 
+pub mod aac;
 pub mod amf;
 pub mod audio_capture;
 pub mod clipboard;
@@ -20,6 +21,7 @@ pub mod still;
 pub mod thumbnails;
 pub mod wgc;
 
+pub use aac::encode_aac;
 pub use audio_capture::spawn_audio_capture;
 pub use clipboard::copy_image;
 pub use focus::{bring_to_front, exclude_from_capture};

@@ -44,10 +44,15 @@ pub enum Permission {
     /// Pareia um aparelho de transmissão, como o Odin 3, que transmite a tela para onde a pessoa está
     /// (ADR 0038). Ninguém recebe de saída: só o dono tem, até alguém dar.
     StreamFromDevice,
+    /// Clipa as transmissões que assiste e a própria (v1.1, ADR 0040). Vem ligada para todo mundo,
+    /// como a "Enviar sons": a migração dá a quem já estava, e o convite dá a quem entra.
+    CreateClips,
+    /// Apaga as mensagens dos outros no #clipes (v1.1, ADR 0040). Só o dono tem de saída.
+    ManageClips,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 9] = [
+    pub const ALL: [Permission; 11] = [
         Permission::BetaUpdates,
         Permission::ManageChannels,
         Permission::MoveMembers,
@@ -56,6 +61,8 @@ impl Permission {
         Permission::SendSounds,
         Permission::ApproveSounds,
         Permission::StreamFromDevice,
+        Permission::CreateClips,
+        Permission::ManageClips,
         Permission::ViewLogs,
     ];
 
@@ -70,6 +77,8 @@ impl Permission {
             Self::SendSounds => "sons.enviar",
             Self::ApproveSounds => "sons.aprovar",
             Self::StreamFromDevice => "transmissao.aparelho",
+            Self::CreateClips => "clipes.criar",
+            Self::ManageClips => "clipes.gerenciar",
         }
     }
 
@@ -85,6 +94,8 @@ impl Permission {
             Self::SendSounds => "Enviar sons",
             Self::ApproveSounds => "Aprovar sons",
             Self::StreamFromDevice => "Transmitir de um aparelho",
+            Self::CreateClips => "Clipar transmissões",
+            Self::ManageClips => "Gerenciar clipes",
         }
     }
 

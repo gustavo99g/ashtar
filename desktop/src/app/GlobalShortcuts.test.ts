@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { acceptRinging, declineOrHangUp } from "@/features/calls";
-import { playPttSound } from "@/features/notifications";
+import { playPttSound, playRoomSound } from "@/features/notifications";
 import {
 	requestPlay,
 	setPushToTalkHeld,
+	takeClip,
 	useInputChoice,
 	type VoiceContextValue,
 } from "@/features/voice";
@@ -15,7 +16,10 @@ vi.mock("@/features/calls", () => ({
 	declineOrHangUp: vi.fn(async () => {}),
 	runCallAction: (action: () => Promise<void>) => void action(),
 }));
-vi.mock("@/features/notifications", () => ({ playPttSound: vi.fn() }));
+vi.mock("@/features/notifications", () => ({
+	playPttSound: vi.fn(),
+	playRoomSound: vi.fn(),
+}));
 vi.mock("@/lib/tauri/commands", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/tauri/commands")>()),
 	overlayToggle: vi.fn(async () => {}),
@@ -24,6 +28,7 @@ vi.mock("@/features/voice", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/features/voice")>()),
 	setPushToTalkHeld: vi.fn(),
 	requestPlay: vi.fn(async () => true),
+	takeClip: vi.fn(async () => true),
 	slotSound: (index: number) => (index === 1 ? { id: "buzina" } : null),
 }));
 
@@ -101,5 +106,16 @@ describe("os atalhos globais", () => {
 		handleShortcut("overlay", true, v);
 		handleShortcut("overlay", false, v);
 		expect(overlayToggle).toHaveBeenCalledTimes(1);
+	});
+
+	it("clipar leva a permissão, só ao apertar", async () => {
+		const v = voice();
+		handleShortcut("clip", false, v, "me", true);
+		expect(takeClip).not.toHaveBeenCalled();
+		handleShortcut("clip", true, v, "me", true);
+		expect(takeClip).toHaveBeenCalledWith(v.room, v.screenShare, true);
+		await vi.waitFor(() =>
+			expect(playRoomSound).toHaveBeenCalledWith("screenshot", { gap: false }),
+		);
 	});
 });

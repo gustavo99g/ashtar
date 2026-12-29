@@ -6,6 +6,7 @@ pub mod avatar;
 pub mod calls;
 pub mod chat;
 pub mod client_policy;
+pub mod clips;
 pub mod db;
 pub mod download;
 pub mod error;
@@ -83,6 +84,16 @@ pub struct AppState {
     /// A chave dos links curtos do vídeo, sorteada a cada vez que a API sobe (um link vale 10
     /// minutos: reiniciar só faz o app pedir outro).
     pub link_key: Arc<[u8; 32]>,
+    /// O bucket dos clipes no R2 (ADR 0040). `None` sem as variáveis `R2_*`: os clipes ficam
+    /// desligados (503).
+    pub clips: Option<Arc<clips::ClipStorage>>,
+    /// A pasta dos rascunhos dos clipes, no disco do servidor (`clip-drafts/` na pasta dos dados):
+    /// o clipe chega aqui e espera quem clipou escolher o trecho. Ligada junto com `clips`.
+    pub clip_drafts: Option<Arc<clips::ClipStorage>>,
+    /// O teto do espaço dos clipes (`CLIPS_MAX_BYTES`, padrão 9 GB).
+    pub clips_space: u64,
+    /// Quando o dono foi avisado do espaço dos clipes cheio (no máximo uma vez por dia).
+    pub clips_alerted_at: Arc<std::sync::atomic::AtomicI64>,
 }
 
 impl AppState {
@@ -111,6 +122,10 @@ impl AppState {
                 getrandom::fill(&mut key).expect("o sistema deveria fornecer bytes aleatórios");
                 key
             }),
+            clips: clips::ClipStorage::from_env().map(Arc::new),
+            clip_drafts: None,
+            clips_space: clips::space_from_env(),
+            clips_alerted_at: Arc::new(std::sync::atomic::AtomicI64::new(0)),
         }
     }
 
@@ -136,6 +151,13 @@ pub async fn maintain_files(state: &AppState) {
     }
     if let Err(error) = previews::sweep(&state.db, &state.files, now).await {
         eprintln!("limpeza das prévias: {error}");
+    }
+    if let Some(storage) = &state.clips {
+        match clips::sweep(&state.db, storage, state.clip_drafts.as_deref(), now).await {
+            Ok(0) => {}
+            Ok(n) => println!("Clipes apagados do R2: {n}"),
+            Err(error) => eprintln!("limpeza dos clipes: {error}"),
+        }
     }
     match files::sweep(&state.db, &state.files, now).await {
         Ok(0) => {}
@@ -164,6 +186,19 @@ pub async fn maintain_files(state: &AppState) {
                 total_bytes: disk.total_bytes,
             },
         );
+    }
+}
+
+/// Uma rodada dos prazos dos clipes (ADR 0040, decisão 12): o que passou do prazo vira `failed`,
+/// e quem clipou e quem transmite recebem o `clip.updated`.
+pub async fn watch_clips(state: &AppState) {
+    match clips::expire(&state.db, state.clip_drafts.as_deref(), db::now()).await {
+        Ok(expired) => {
+            for clip in expired {
+                routes::clips::notify(state, &clip);
+            }
+        }
+        Err(error) => eprintln!("prazos dos clipes: {error}"),
     }
 }
 
@@ -257,6 +292,19 @@ pub fn app(state: AppState, policy: Arc<ClientPolicy>) -> Router {
             patch(routes::sounds::update).delete(routes::sounds::delete),
         )
         .route("/sounds/{id}/approve", post(routes::sounds::approve))
+        .route("/clips", post(routes::clips::create))
+        .route("/clips/{id}", get(routes::clips::get))
+        .route("/clips/{id}/upload", post(routes::clips::upload))
+        .route("/clips/{id}/ready", post(routes::clips::ready))
+        .route("/clips/drafts", get(routes::clips::my_drafts))
+        .route("/clips/{id}/draft", get(routes::clips::draft))
+        .route(
+            "/clips/{id}/publish-upload",
+            post(routes::clips::publish_upload),
+        )
+        .route("/clips/{id}/publish", post(routes::clips::publish))
+        .route("/clips/{id}/discard", post(routes::clips::discard))
+        .route("/clips/{id}/fail", post(routes::clips::fail))
         .route("/sounds/{id}/reject", post(routes::sounds::reject))
         .route("/invites/{code}", get(routes::invites::preview))
         .route("/invites/card/{code}", get(routes::invites::card))
@@ -350,7 +398,6 @@ pub fn app(state: AppState, policy: Arc<ClientPolicy>) -> Router {
         .route("/games/detectable", get(routes::games::detectable))
         .route("/files/{id}", get(routes::files::download))
         .route("/files/{id}/link", post(routes::files::link))
-        .route("/files/{id}/stream", get(routes::files::stream))
         .layer(middleware::from_fn_with_state(
             timeout::REQUEST_TIMEOUT,
             timeout::limit,
@@ -395,6 +442,34 @@ pub fn app(state: AppState, policy: Arc<ClientPolicy>) -> Router {
         .route(
             "/api/stream-devices/self/screen-token",
             post(routes::stream_devices::screen_token),
+        )
+        // Os clipes da tela do aparelho (ADR 0040): ele pergunta, corta e envia como o app.
+        .route(
+            "/api/stream-devices/self/clips",
+            get(routes::clips::device_pending),
+        )
+        .route(
+            "/api/stream-devices/self/clips/{id}/upload",
+            post(routes::clips::device_upload),
+        )
+        .route(
+            "/api/stream-devices/self/clips/{id}/cover",
+            post(routes::clips::device_cover),
+        )
+        .route(
+            "/api/stream-devices/self/clips/{id}/ready",
+            post(routes::clips::device_ready),
+        )
+        .route(
+            "/api/stream-devices/self/clips/{id}/fail",
+            post(routes::clips::device_fail),
+        )
+        // O `<video>` do app abre este link direto, sem o cabeçalho da versão: a assinatura confere.
+        .route("/api/files/{id}/stream", get(routes::files::stream))
+        // Os clipes numa pasta, em desenvolvimento: o link leva o token, e o PUT vem do Rust.
+        .route(
+            "/api/clips/local/{token}",
+            get(routes::clips::local_get).put(routes::clips::local_put),
         )
         .route("/webhooks/livekit", post(routes::webhooks::livekit))
         .with_state(state);

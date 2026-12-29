@@ -63,6 +63,7 @@ export function ShortcutsSettings() {
 			</Group>
 			<Group title="Transmissão">
 				<ShortcutRow id="screenshot" recorder={recorder} />
+				<ShortcutRow id="clip" recorder={recorder} />
 			</Group>
 			<Group title="Overlay">
 				<ShortcutRow id="overlay" recorder={recorder} />

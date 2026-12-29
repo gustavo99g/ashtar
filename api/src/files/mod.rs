@@ -28,6 +28,9 @@ pub enum FileKind {
     Emoji,
     /// Um som do soundboard (v0.9, ADR 0037): o WAV que o editor do app gera.
     Sound,
+    /// Um clipe de transmissão (v1.1, ADR 0040): o MP4 fica no R2, não no disco. Quem grava a
+    /// linha é a própria API, no fim do envio; esse tipo não se envia pelo `POST /api/files`.
+    Clip,
 }
 
 impl FileKind {
@@ -41,6 +44,7 @@ impl FileKind {
             Self::Emoji => (MB, "1 MB"),
             // 5 s de WAV mono 16 bits a 48 kHz dão uns 470 KB.
             Self::Sound => (MB, "1 MB"),
+            Self::Clip => (250 * MB, "250 MB"),
         }
     }
 }
@@ -445,10 +449,10 @@ pub async fn backup_list(db: &SqlitePool, root: &std::path::Path) -> Result<Back
     Ok(list)
 }
 
-/// Quanto os arquivos ocupam, em bytes.
+/// Quanto os arquivos ocupam no disco, em bytes (os clipes ficam no R2, fora da conta).
 pub async fn total_size(db: &SqlitePool) -> Result<i64, ApiError> {
     Ok(
-        sqlx::query_scalar("SELECT coalesce(sum(size), 0) FROM files")
+        sqlx::query_scalar("SELECT coalesce(sum(size), 0) FROM files WHERE kind <> 'clip'")
             .fetch_one(db)
             .await?,
     )
