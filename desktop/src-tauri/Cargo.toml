@@ -102,6 +102,17 @@ windows = { version = "0.62", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+# O Linux (ADR 0042): a tela pelo portal e pelo PipeWire, o encoder pelo GStreamer (VA-API) e a
+# mesma publicação do Windows na LiveKit.
+[target.'cfg(target_os = "linux")'.dependencies]
+# `rustls`, e não o OpenSSL do sistema: o libwebrtc traz o BoringSSL dentro, e os dois não convivem.
+livekit = { version = "0.10.1", features = ["rustls-tls-native-roots"] }
+gstreamer = "0.25"
+gstreamer-app = { version = "0.25", features = ["v1_20"] }
+gstreamer-video = "0.25"
+wl-clipboard-rs = "0.9"
+ashpd = { version = "0.14", default-features = false, features = ["tokio", "screencast", "global_shortcuts"] }
+
 [dev-dependencies]
 futures-util = "0.3"
 

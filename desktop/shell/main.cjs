@@ -187,8 +187,9 @@ function createWindow() {
 		title: "Ashtar",
 		width,
 		height,
-		minWidth: 1000,
-		minHeight: 640,
+		// Menor que no Windows: um compositor em mosaico dá a largura que quer, e cortaria a borda.
+		minWidth: 720,
+		minHeight: 480,
 		frame: false,
 		show: false,
 		backgroundColor: "#0b1020",
@@ -245,11 +246,10 @@ function createWindow() {
 		);
 	});
 
+	// Sem esperar o `ready-to-show`: no Wayland uma janela escondida não desenha, e ele não vem.
 	if (!HIDDEN) {
-		window.once("ready-to-show", () => {
-			if (maximized) window.maximize();
-			window.show();
-		});
+		if (maximized) window.maximize();
+		window.show();
 	}
 	void window.loadURL(PAGE);
 }

@@ -136,6 +136,8 @@ pub fn run(log_file: logging::LateFile) {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::screen_share::list_capture_sources,
+            commands::screen_share::pick_capture_source,
+            commands::screen_share::list_share_audio_apps,
             commands::screen_share::screen_share_start,
             commands::screen_share::screen_share_update,
             commands::screen_share::screen_share_stop,

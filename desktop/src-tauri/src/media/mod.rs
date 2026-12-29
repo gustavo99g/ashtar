@@ -3,7 +3,7 @@
 //!
 //! `capture.rs` e `sink.rs` são a base de qualquer captura, em qualquer plataforma;
 //! `sources.rs`, `audio.rs`, `video.rs`, `thumbnails.rs` e `focus.rs` são os pontos de entrada comuns, e
-//! `platform/` escolhe a implementação real (`win32` hoje). Ninguém fora de `platform/` usa
+//! `platform/` escolhe a implementação real (`win32` ou `linux`). Ninguém fora de `platform/` usa
 //! `platform::win32` diretamente: só os pontos de entrada comuns chamam `platform::...`.
 
 mod capture;
@@ -21,7 +21,7 @@ pub mod focus;
 pub mod h264;
 pub mod leveler;
 pub mod platform;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod publisher;
 pub mod quality;
 pub mod screenshot;

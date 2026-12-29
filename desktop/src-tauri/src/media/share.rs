@@ -31,9 +31,9 @@ use std::{
 
 use tracing::{debug, info, warn};
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 use crate::media::clips::{self, ClipRecorder};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 use crate::media::publisher::Publisher;
 
 use crate::{
@@ -639,14 +639,14 @@ impl Drop for ShareManager {
 // ============================================================================
 
 /// A conexão de verdade: o [`Publisher`], a captura de áudio de hoje e o gravador dos clipes.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 struct NativeLink {
     publisher: Publisher,
     /// Os últimos 2 min, para os clipes (ADR 0040). `None` no plano B, que não tem H.264.
     recorder: Option<ClipRecorder>,
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 impl Link for NativeLink {
     fn start_audio(
         &mut self,
@@ -699,7 +699,7 @@ impl Link for NativeLink {
 }
 
 /// Entra na sala, começa o vídeo e publica a trilha do tipo que o vídeo abriu.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn start_native(
     config: VideoConfig,
     target: &ShareTarget,
@@ -764,8 +764,8 @@ fn start_native(
     })
 }
 
-/// Fora do Windows não há publicador nativo (ADR 0041): a transmissão não começa.
-#[cfg(not(windows))]
+/// Fora do Windows e do Linux não há publicador nativo: a transmissão não começa.
+#[cfg(not(any(windows, target_os = "linux")))]
 fn start_native(
     _config: VideoConfig,
     _target: &ShareTarget,

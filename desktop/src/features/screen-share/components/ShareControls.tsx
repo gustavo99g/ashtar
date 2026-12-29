@@ -6,6 +6,7 @@
 import { Segmented, SegmentedItem } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
 import type { Quality } from "@/lib/tauri/commands";
+import { isLinux } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import type { AudioChoice, useShareControls } from "../hooks/useShareControls";
 import type { ScreenShareState } from "../model/controller";
@@ -116,6 +117,8 @@ function CursorSwitch({
 	state: ActiveState;
 	controls: ReturnType<typeof useShareControls>;
 }) {
+	// No Linux o cursor vem desenhado pelo compositor: só dá para escolher antes de começar.
+	if (isLinux()) return null;
 	return (
 		<ShareSwitch
 			label="Mostrar o cursor"

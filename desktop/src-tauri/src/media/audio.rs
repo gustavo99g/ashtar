@@ -3,7 +3,7 @@
 //! A implementação de verdade mora em `platform/<plataforma>/`. Este módulo define
 //! o contrato, resolve os casos que não dependem de plataforma e escolhe a implementação.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::{platform, AudioSink, CaptureHandle, OnEnd};
 use crate::error::AppError;
@@ -27,6 +27,27 @@ pub enum AudioMode {
 pub enum AudioTarget {
     Process(u32),
     SystemExcept(u32),
+}
+
+/// Um programa que está tocando som agora, para a pessoa escolher (só no Linux: no Windows o som é
+/// o da janela escolhida).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioApp {
+    pub process_id: u32,
+    pub name: String,
+}
+
+/// Os programas tocando som agora. Vazia fora do Linux.
+///
+/// # Bloqueia
+///
+/// Só chamar dentro de `spawn_blocking`.
+pub fn list_audio_apps() -> Result<Vec<AudioApp>, AppError> {
+    #[cfg(target_os = "linux")]
+    return platform::list_audio_apps();
+    #[cfg(not(target_os = "linux"))]
+    Ok(Vec::new())
 }
 
 /// Inicia a captura do áudio escolhido, entregando as amostras ao `sink`.

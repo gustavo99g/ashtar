@@ -12,7 +12,7 @@ use tracing::{info, warn};
 use crate::{
     error::AppError,
     media::{
-        audio::AudioMode,
+        audio::{self, AudioApp, AudioMode},
         focus,
         quality::Quality,
         share::{ShareChange, ShareEvent, ShareManager, ShareRequest},
@@ -268,6 +268,18 @@ pub async fn list_capture_sources(
     // A janela de um jogo aberto vai com o nome do jogo, não com o título que ele põe nela.
     activity.name_game_windows(&mut sources);
     Ok(sources)
+}
+
+/// Abre o diálogo do sistema para escolher a fonte (Linux). `null`: a pessoa cancelou.
+#[tauri::command]
+pub async fn pick_capture_source(cursor: bool) -> Result<Option<CaptureSource>, AppError> {
+    sources::pick_source(cursor).await
+}
+
+/// Os programas tocando som agora, para "Só de um programa" no Linux.
+#[tauri::command]
+pub async fn list_share_audio_apps() -> Result<Vec<AudioApp>, AppError> {
+    run_blocking(audio::list_audio_apps).await
 }
 
 /// Começa a transmissão: entra na sala como `:screen`, começa o vídeo e o áudio, traz a fonte para

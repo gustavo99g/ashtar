@@ -1,11 +1,18 @@
 /**
- * O que o WebView deste sistema oferece (ADR 0041). No Windows, o WebView2 tem tudo; no Linux, o
- * WebKitGTK das distribuições vem sem WebRTC, e a voz e as transmissões não funcionam.
+ * O que muda de um sistema para outro. No Windows a interface roda no WebView2; no Linux, no
+ * Electron (ADR 0042), com o WebKitGTK do sistema de reserva, que vem sem WebRTC.
  */
+
+/** Se o app está no Linux. */
+export function isLinux(): boolean {
+	return (
+		typeof navigator !== "undefined" && navigator.userAgent.includes("X11; Linux")
+	);
+}
 
 /** O aviso de quando a voz não funciona aqui, ou `null` quando funciona. */
 export const VOICE_UNSUPPORTED =
-	"A voz ainda não funciona no Linux: o navegador embutido do sistema vem sem WebRTC. O chat funciona normalmente.";
+	"A voz precisa do Electron, e o Ashtar abriu sem ele. No Arch, instale o pacote electron e abra o Ashtar de novo. O chat funciona normalmente.";
 
 /** Se este WebView tem WebRTC, que a voz, as ligações e as transmissões usam. */
 export function hasWebRtc(): boolean {
