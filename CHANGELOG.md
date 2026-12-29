@@ -1,5 +1,12 @@
 # O que há de novo no Ashtar
 
+## 1.2.0
+
+- O Ashtar agora funciona inteiro no Linux: voz, câmera, ligações, transmissão com o som do jogo, clipes, prints, overlay, avisos, o jogo aberto e os atalhos com qualquer janela em foco. É feito para o Arch com Wayland.
+- No Linux, quem escolhe a tela ou a janela da transmissão é o diálogo do próprio sistema, e o som pode ser o de um programa só ou o de tudo menos o Ashtar.
+- No Linux, o Ashtar avisa quando há versão nova em Configurações › Aplicativo e mostra o comando para instalar.
+- No Windows, nada muda nesta versão.
+
 ## 1.1.0
 
 - Clipes: assistindo uma transmissão em foco, aperte Clipar e os últimos 2 minutos dela abrem no editor de clipes. Arraste as alças douradas para escolher o trecho exato, dê um título se quiser e publique: o clipe vai para o novo canal #clipes, com o seu nome e o de quem transmitia.

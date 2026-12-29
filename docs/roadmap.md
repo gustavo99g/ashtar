@@ -1228,6 +1228,23 @@ instalar o .deb no Ubuntu → entrar pelo convite → conversar no chat
 
 ---
 
+# v1.2 — O Ashtar inteiro no Linux (em andamento)
+
+Plano: `docs/plans/v1.2-linux.md`. ADR 0042.
+
+## Objetivo
+
+O Kid usa o Ashtar no Arch, com Wayland, sem voltar ao Windows para nada: voz, câmera, ligações, transmissão com o som
+do jogo, clipes, prints, atalhos, overlay, avisos e o jogo aberto. Nada muda no Windows.
+
+## Critérios de conclusão
+
+```text
+instalar o pacote no Arch → entrar na sala → falar → transmitir um jogo com som → clipar → abrir o overlay no jogo
+```
+
+---
+
 # Depois da v1.0
 
 Funcionalidades que podem ser avaliadas posteriormente:
@@ -1235,7 +1252,6 @@ Funcionalidades que podem ser avaliadas posteriormente:
 ```text
 - replay dos jogos jogados juntos (saiu da v1.1 em 17/12): gravar em segundo plano e salvar com um atalho;
 - cliente web;
-- suporte a Linux;
 - câmera;
 - aplicativo mobile;
 - múltiplas comunidades;
