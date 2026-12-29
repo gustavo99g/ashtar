@@ -53,6 +53,7 @@ pub enum Backend {
     /// O próprio app vê o teclado e o mouse (o gancho do Windows, ou o `evdev`): vale tudo.
     Direct,
     /// O compositor do Linux, que só aceita alguns.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Portal,
 }
 
@@ -73,10 +74,13 @@ pub enum Message {
     Set(Vec<Binding>),
     Record(bool),
     /// O compositor avisou que um atalho foi apertado ou solto.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Portal(String, bool),
     /// Os atalhos que o compositor aceitou.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     PortalBound(Vec<String>),
     /// A sessão do portal acabou: o que ela segurava é solto.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     PortalLost,
 }
 

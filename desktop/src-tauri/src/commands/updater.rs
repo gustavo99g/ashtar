@@ -42,6 +42,7 @@ pub enum UpdateCheck {
     },
     Disabled,
     /// No Linux, quem atualiza é o pacote do sistema.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Package {
         /// A versão nova do canal, se houver.
         version: Option<String>,

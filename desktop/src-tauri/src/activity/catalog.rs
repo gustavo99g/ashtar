@@ -99,6 +99,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// O nome do programa, como no disco: `/jogos/Hades/Hades.exe` → `Hades.exe`.
+#[cfg(target_os = "linux")]
 pub fn program_name(exe: &str) -> &str {
     exe.rsplit(['/', '\\']).next().unwrap_or(exe)
 }
