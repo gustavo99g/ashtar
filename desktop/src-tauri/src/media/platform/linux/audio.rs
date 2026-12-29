@@ -22,6 +22,7 @@ use gstreamer::prelude::*;
 use serde::Deserialize;
 
 use super::gst_util;
+use crate::activity::linux::{belongs_to, owner};
 use crate::error::AppError;
 use crate::media::audio::{AudioApp, AudioTarget};
 use crate::media::capture::{spawn_capture, EndReason};
@@ -125,37 +126,13 @@ impl Player {
     }
 }
 
-/// O processo pai de `pid`, pelo `/proc`.
-fn parent_of(pid: u32) -> Option<u32> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    // O nome do programa vem entre parênteses e pode ter espaços: conta a partir do último.
-    let after = stat.rsplit_once(')')?.1;
-    after.split_whitespace().nth(1)?.parse().ok()
-}
-
-/// Se `pid` é `ancestor` ou descende dele.
-fn descends_from(pid: u32, ancestor: u32, parent: impl Fn(u32) -> Option<u32>) -> bool {
-    let mut current = pid;
-    // O limite só protege de um laço num `/proc` mudando no meio da leitura.
-    for _ in 0..64 {
-        if current == ancestor {
-            return true;
-        }
-        match parent(current) {
-            Some(next) if next > 1 => current = next,
-            _ => return false,
-        }
-    }
-    false
-}
-
 /// Se o som de `pid` entra na transmissão. Um programa que não diz o processo só entra no som do
 /// computador inteiro.
-fn wanted(target: AudioTarget, pid: Option<u32>, parent: impl Fn(u32) -> Option<u32>) -> bool {
+fn wanted(target: AudioTarget, pid: Option<u32>, belongs: impl Fn(u32, u32) -> bool) -> bool {
     match (target, pid) {
-        (AudioTarget::Process(process), Some(pid)) => descends_from(pid, process, parent),
+        (AudioTarget::Process(process), Some(pid)) => belongs(pid, process),
         (AudioTarget::Process(_), None) => false,
-        (AudioTarget::SystemExcept(own), Some(pid)) => !descends_from(pid, own, parent),
+        (AudioTarget::SystemExcept(own), Some(pid)) => !belongs(pid, own),
         (AudioTarget::SystemExcept(_), None) => true,
     }
 }
@@ -272,7 +249,7 @@ impl Graph {
     fn take_missing(
         &mut self,
         target: AudioTarget,
-        parent: impl Fn(u32) -> Option<u32> + Copy,
+        belongs: impl Fn(u32, u32) -> bool + Copy,
     ) -> Vec<(u32, u32)> {
         if self.inputs.len() < AUDIO_CHANNELS {
             return Vec::new();
@@ -282,7 +259,7 @@ impl Graph {
             let ours = self
                 .players
                 .get(&output.node)
-                .is_some_and(|player| wanted(target, self.pid_of(player), parent));
+                .is_some_and(|player| wanted(target, self.pid_of(player), belongs));
             if ours && self.linked.insert(port) {
                 missing.extend(
                     sides(&output.channel)
@@ -318,13 +295,14 @@ pub fn list_audio_apps() -> Result<Vec<AudioApp>, AppError> {
             AppError::AudioCapture(format!("o pw-dump não respondeu: {error}"))
         })?);
     }
-    Ok(apps_of(&graph, std::process::id(), parent_of))
+    Ok(apps_of(&graph, std::process::id(), belongs_to, owner))
 }
 
 fn apps_of(
     graph: &Graph,
     own_pid: u32,
-    parent: impl Fn(u32) -> Option<u32> + Copy,
+    belongs: impl Fn(u32, u32) -> bool + Copy,
+    owner: impl Fn(u32) -> u32,
 ) -> Vec<AudioApp> {
     let own = AudioTarget::SystemExcept(own_pid);
     // Um programa com vários sons ao mesmo tempo (o navegador) aparece uma vez.
@@ -332,7 +310,9 @@ fn apps_of(
         .players
         .values()
         .filter_map(|player| Some((graph.pid_of(player)?, graph.name_of(player))))
-        .filter(|(pid, _)| wanted(own, Some(*pid), parent))
+        .filter(|(pid, _)| wanted(own, Some(*pid), belongs))
+        // O navegador toca por um processo filho: vale o principal, o mesmo da janela dele.
+        .map(|(pid, name)| (owner(pid), name))
         .collect();
     let mut apps: Vec<AudioApp> = by_pid
         .into_iter()
@@ -421,7 +401,7 @@ fn follow(changes: impl Read, own_name: String, target: AudioTarget, awake: &Awa
             wake(link, awake);
             asleep = false;
         }
-        for (output, input) in graph.take_missing(target, parent_of) {
+        for (output, input) in graph.take_missing(target, belongs_to) {
             pw_link(&[&output.to_string(), &input.to_string()]);
         }
     }
@@ -579,6 +559,7 @@ impl Drop for Input {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::activity::linux::{descends_from, parent_of};
 
     const DUMP: &str = r#"[
         {"id": 30, "type": "PipeWire:Interface:Node", "info": {"props": {
@@ -621,18 +602,18 @@ mod tests {
     fn liga_cada_programa_uma_vez_e_o_mono_nos_dois_lados() {
         let mut graph = graph();
         assert_eq!(graph.wake_link(), Some((71, 51)));
-        let mut links = graph.take_missing(AudioTarget::SystemExcept(99), parent);
+        let mut links = graph.take_missing(AudioTarget::SystemExcept(99), belongs);
         links.sort_unstable();
         assert_eq!(links, [(31, 51), (32, 52), (41, 51), (41, 52)]);
         assert!(graph
-            .take_missing(AudioTarget::SystemExcept(99), parent)
+            .take_missing(AudioTarget::SystemExcept(99), belongs)
             .is_empty());
         // Saiu e voltou com o mesmo número: é outra saída, e liga de novo.
         graph.update(serde_json::from_str(r#"[{"id": 41, "info": null}]"#).unwrap());
         graph.update(serde_json::from_str(DUMP).unwrap());
         assert_eq!(
             graph
-                .take_missing(AudioTarget::SystemExcept(99), parent)
+                .take_missing(AudioTarget::SystemExcept(99), belongs)
                 .len(),
             2
         );
@@ -640,7 +621,7 @@ mod tests {
 
     #[test]
     fn so_de_um_programa_liga_so_ele() {
-        let mut links = graph().take_missing(AudioTarget::Process(20), parent);
+        let mut links = graph().take_missing(AudioTarget::Process(20), belongs);
         links.sort_unstable();
         assert_eq!(links, [(41, 51), (41, 52)]);
     }
@@ -666,21 +647,21 @@ mod tests {
             )
             .unwrap(),
         );
-        let apps: Vec<_> = apps_of(&graph, 99, parent)
+        let apps: Vec<_> = apps_of(&graph, 99, belongs, |pid| pid)
             .into_iter()
             .map(|app| (app.process_id, app.name))
             .collect();
         assert!(apps.contains(&(30, "Jogo".into())), "{apps:?}");
         assert!(apps.contains(&(40, "Spotify".into())), "{apps:?}");
         assert_eq!(
-            graph.take_missing(AudioTarget::Process(30), parent),
+            graph.take_missing(AudioTarget::Process(30), belongs),
             [(82, 51)]
         );
     }
 
     #[test]
     fn a_lista_tem_o_nome_e_deixa_o_ashtar_de_fora() {
-        let apps = apps_of(&graph(), 20, parent);
+        let apps = apps_of(&graph(), 20, belongs, |pid| pid);
         assert_eq!(
             apps,
             [AudioApp {
@@ -688,6 +669,10 @@ mod tests {
                 name: "Firefox".into()
             }]
         );
+    }
+
+    fn belongs(pid: u32, ancestor: u32) -> bool {
+        descends_from(pid, ancestor, parent)
     }
 
     /// 10 → 5 → 1, e 20 → 1.
@@ -702,19 +687,19 @@ mod tests {
     #[test]
     fn o_sistema_leva_todos_menos_o_ashtar_e_os_filhos_dele() {
         let target = AudioTarget::SystemExcept(5);
-        assert!(!wanted(target, Some(5), parent));
-        assert!(!wanted(target, Some(10), parent));
-        assert!(wanted(target, Some(20), parent));
-        assert!(wanted(target, None, parent));
+        assert!(!wanted(target, Some(5), belongs));
+        assert!(!wanted(target, Some(10), belongs));
+        assert!(wanted(target, Some(20), belongs));
+        assert!(wanted(target, None, belongs));
     }
 
     #[test]
     fn um_programa_leva_so_ele_e_os_filhos() {
         let target = AudioTarget::Process(5);
-        assert!(wanted(target, Some(5), parent));
-        assert!(wanted(target, Some(10), parent));
-        assert!(!wanted(target, Some(20), parent));
-        assert!(!wanted(target, None, parent));
+        assert!(wanted(target, Some(5), belongs));
+        assert!(wanted(target, Some(10), belongs));
+        assert!(!wanted(target, Some(20), belongs));
+        assert!(!wanted(target, None, belongs));
     }
 
     #[test]

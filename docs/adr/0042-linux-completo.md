@@ -38,6 +38,10 @@ cima da tela cheia. A janela da frente e o tempo parado vêm do compositor (`way
 `logind`. O Wayland não deixa o app se tirar de uma captura: quem quer o overlay fora da transmissão da tela inteira
 pede isso ao compositor, pelos nomes `ashtar-overlay` e `ashtar-notifications`.
 
+**O som da janela** sai sozinho. O portal não diz ao app de quem é a janela escolhida, mas guarda um registro para repetir
+a escolha, e o do Umbriel traz o `app_id` e o título. O Ashtar lê o registro, acha o programa e apaga o registro ao soltar
+a fonte. Em outro compositor, ou num Flatpak, vai o som de tudo, com um aviso, e a pessoa escolhe o programa na lista.
+
 **Os jogos** são reconhecidos pelo `/proc`. Num jogo do Wine ou do Proton, o `.exe` da linha de comando vira o caminho de
 verdade, e valem as mesmas fontes do Windows, mais o Heroic.
 

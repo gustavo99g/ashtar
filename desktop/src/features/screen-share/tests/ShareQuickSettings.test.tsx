@@ -81,6 +81,7 @@ describe("ShareQuickSettings", () => {
 		vi.spyOn(platform, "isLinux").mockReturnValue(true);
 		vi.spyOn(commands, "listShareAudioApps").mockResolvedValue([
 			{ processId: 40, name: "Spotify" },
+			{ processId: 9, name: "cs2" },
 		]);
 		const controller = fakeShareController({
 			...active,
@@ -89,9 +90,16 @@ describe("ShareQuickSettings", () => {
 		render(<ShareQuickSettings controller={controller} onClose={() => {}} />);
 
 		await userEvent.click(screen.getByRole("combobox", { name: "Áudio" }));
-		await userEvent.click(
-			await screen.findByRole("option", { name: "Só Spotify" }),
-		);
+		const spotify = await screen.findByRole("option", { name: "Só Spotify" });
+		expect(
+			screen.getAllByRole("option").map((option) => option.textContent),
+		).toEqual([
+			"Sem áudio",
+			"Todo o sistema",
+			"Da janela escolhida",
+			"Só Spotify",
+		]);
+		await userEvent.click(spotify);
 
 		expect(controller.update.mock.calls).toEqual([
 			[{ kind: "audio", audio: { mode: "application", processId: 40 } }],

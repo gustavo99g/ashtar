@@ -123,8 +123,8 @@ export function ShareControls({
 }
 
 /**
- * O áudio no Linux: a janela escolhida no diálogo do sistema não diz de que programa é, então a
- * lista traz os que estão tocando som.
+ * O áudio no Linux: o da janela escolhida, quando o compositor diz de que programa ela é, e o de
+ * cada programa tocando som.
  */
 function ProgramAudio({
 	state,
@@ -134,6 +134,7 @@ function ProgramAudio({
 	controls: ReturnType<typeof useShareControls>;
 }) {
 	const mode = state.audioMode;
+	const own = state.source.processId;
 	const apps = useAudioApps(
 		true,
 		mode.mode === "application" ? mode.processId : null,
@@ -141,10 +142,15 @@ function ProgramAudio({
 	const options = [
 		{ value: "off", label: "Sem áudio" },
 		{ value: "system", label: "Todo o sistema" },
-		...apps.map((app) => ({
-			value: String(app.processId),
-			label: `Só ${app.name}`,
-		})),
+		...(own === null
+			? []
+			: [{ value: String(own), label: "Da janela escolhida" }]),
+		...apps
+			.filter((app) => app.processId !== own)
+			.map((app) => ({
+				value: String(app.processId),
+				label: `Só ${app.name}`,
+			})),
 	];
 	return (
 		<>

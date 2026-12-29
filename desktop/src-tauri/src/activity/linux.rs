@@ -260,6 +260,107 @@ fn same_name(exe: &str, app_id: &str) -> bool {
     !stem.is_empty() && stem == last
 }
 
+/// O processo pai de `pid`, pelo `/proc`.
+pub fn parent_of(pid: u32) -> Option<u32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // O nome do programa vem entre parênteses e pode ter espaços: conta a partir do último.
+    let after = stat.rsplit_once(')')?.1;
+    after.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// Se `pid` é `ancestor` ou descende dele.
+pub fn descends_from(pid: u32, ancestor: u32, parent: impl Fn(u32) -> Option<u32>) -> bool {
+    let mut current = pid;
+    // O limite só protege de um laço num `/proc` mudando no meio da leitura.
+    for _ in 0..64 {
+        if current == ancestor {
+            return true;
+        }
+        match parent(current) {
+            Some(next) if next > 1 => current = next,
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// O jogo da Steam que abriu o processo, pelo ambiente que ela põe em todos eles.
+fn steam_game(pid: u32) -> Option<String> {
+    let mut environment = environment(Path::new(&format!("/proc/{pid}")));
+    environment
+        .remove("SteamAppId")
+        .filter(|id| !id.is_empty() && id != "0")
+}
+
+/// Se o som de `pid` é do programa `program`: ele mesmo, um filho dele, ou outro processo do mesmo
+/// jogo da Steam (no Proton, eles não são filhos uns dos outros).
+pub fn belongs_to(pid: u32, program: u32) -> bool {
+    descends_from(pid, program, parent_of)
+        || steam_game(pid).is_some_and(|game| steam_game(program) == Some(game))
+}
+
+/// O processo principal do programa de `pid`: sobe enquanto o pai é o mesmo executável.
+pub fn owner(pid: u32) -> u32 {
+    let Some(exe) = program(pid) else {
+        return pid;
+    };
+    let mut current = pid;
+    for _ in 0..64 {
+        match parent_of(current) {
+            Some(next) if next > 1 && program(next).as_deref() == Some(exe.as_str()) => {
+                current = next;
+            }
+            _ => break,
+        }
+    }
+    current
+}
+
+/// O programa de uma janela, pelo `app_id` dela, para escolher o som. `None`: não achou, ou ele roda
+/// num Flatpak, onde o número do processo que o som traz é outro.
+pub fn program_of_window(app_id: &str) -> Option<u32> {
+    if app_id.is_empty() {
+        return None;
+    }
+    let all: Vec<u32> = processes().into_iter().map(|(pid, _)| pid).collect();
+    let mut found: Vec<u32> = all
+        .iter()
+        .copied()
+        .filter(|&pid| belongs(pid, app_id))
+        .collect();
+    if found.is_empty() && !app_id.starts_with("steam_app_") {
+        found = all
+            .into_iter()
+            .filter(|&pid| program(pid).is_some_and(|exe| similar_name(&exe, app_id)))
+            .collect();
+    }
+    let newest = found
+        .into_iter()
+        .filter_map(|pid| Some((started_ms(&stat(pid)?), pid)))
+        .max()?
+        .1;
+    let owner = owner(newest);
+    (!Path::new(&format!("/proc/{owner}/root/.flatpak-info")).exists()).then_some(owner)
+}
+
+/// `brave-browser` é a janela de `/opt/brave-bin/brave`; `google-chrome`, a de `chrome`: basta uma
+/// palavra em comum, fora as que servem para qualquer programa.
+fn similar_name(exe: &str, app_id: &str) -> bool {
+    const COMMON: [&str; 14] = [
+        "com", "org", "net", "app", "bin", "desktop", "client", "browser", "stable", "beta",
+        "launcher", "gnome", "kde", "github",
+    ];
+    fn words(text: &str) -> Vec<String> {
+        text.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| word.len() > 2 && !COMMON.contains(word))
+            .map(str::to_owned)
+            .collect()
+    }
+    let file = words(exe.rsplit('/').next().unwrap_or(exe));
+    words(app_id).iter().any(|word| file.contains(word))
+}
+
 /// No Linux, o "id da janela" do Adicionar jogo é o processo ([`programs`]).
 pub fn window_exe(id: u64) -> Option<String> {
     process_info(u32::try_from(id).ok()?).map(|(exe, _)| exe)
@@ -419,6 +520,23 @@ mod tests {
             "league of legends.exe"
         ));
         assert!(!same_name("/usr/bin/foot", "firefox"));
+    }
+
+    #[test]
+    fn a_janela_do_navegador_e_o_programa_dele() {
+        assert!(similar_name("/opt/brave-bin/brave", "brave-browser"));
+        assert!(similar_name("/opt/google/chrome/chrome", "google-chrome"));
+        assert!(similar_name("/opt/vivaldi/vivaldi-bin", "vivaldi-stable"));
+        assert!(!similar_name("/usr/bin/gnome-shell", "org.gnome.Nautilus"));
+        assert!(!similar_name("/opt/spotify/spotify", "brave-browser"));
+    }
+
+    #[test]
+    fn um_filho_do_mesmo_executavel_leva_ao_principal() {
+        let me = std::process::id();
+        assert!(belongs_to(me, me));
+        assert!(!belongs_to(parent_of(me).unwrap(), me));
+        assert_eq!(owner(me), me);
     }
 
     #[test]

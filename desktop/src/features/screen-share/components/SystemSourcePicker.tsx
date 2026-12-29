@@ -13,8 +13,10 @@ import {
 	DialogDescription,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { toast } from "@/components/ui/toast";
 import {
 	type AudioMode,
+	type CaptureSource,
 	pickCaptureSource,
 	type Quality,
 } from "@/lib/tauri/commands";
@@ -30,7 +32,7 @@ import {
 import { useShareDefaults } from "../stores/shareDefaultsStore";
 import { QualityChoice, SectionLabel } from "./QualityChoice";
 
-type AudioChoice = "system" | "off" | { processId: number };
+type AudioChoice = "window" | "system" | "off" | { processId: number };
 
 interface Props {
 	controller: ScreenShareController;
@@ -137,6 +139,26 @@ function usePick(onClose: () => void) {
 	return { waiting, failure, pick };
 }
 
+/** O áudio da escolha, com a fonte já conhecida. */
+function audioFor(choice: AudioChoice, source: CaptureSource): AudioMode {
+	if (typeof choice === "object") {
+		return { mode: "application", processId: choice.processId };
+	}
+	if (choice !== "window") return { mode: choice };
+	if (source.processId !== null) {
+		return { mode: "application", processId: source.processId };
+	}
+	if (source.source.kind === "window") {
+		toast.add({
+			title: "O som de tudo está indo na transmissão",
+			description:
+				"O sistema não disse de qual programa é a janela. Escolha o programa em Ajustes.",
+			data: { tone: "warning" },
+		});
+	}
+	return { mode: "system" };
+}
+
 function StartBody({
 	controller,
 	onClose,
@@ -145,7 +167,7 @@ function StartBody({
 	const last = usePickerStore.getState().lastRequest;
 	const [quality, setQuality] = useState<Quality>(defaults.quality);
 	const [audio, setAudio] = useState<AudioChoice>(
-		defaults.audio === "off" ? "off" : "system",
+		defaults.audio === "application" ? "window" : defaults.audio,
 	);
 	const [cursor, setCursor] = useState(last?.cursor ?? true);
 	const { waiting, failure, pick } = usePick(onClose);
@@ -154,15 +176,11 @@ function StartBody({
 	const apps = useAudioApps(true, selectedApp);
 
 	function share() {
-		const mode: AudioMode =
-			selectedApp !== null
-				? { mode: "application", processId: selectedApp }
-				: { mode: audio === "off" ? "off" : "system" };
 		void pick(cursor, (source) => {
 			void startShare(controller, {
-				source: { ...source, processId: selectedApp },
+				source,
 				quality,
-				audio: mode,
+				audio: audioFor(audio, source),
 				cursor,
 			});
 		});
@@ -176,6 +194,12 @@ function StartBody({
 					<legend className="mb-2.5">
 						<SectionLabel>Áudio</SectionLabel>
 					</legend>
+					<AudioOption
+						label="Da janela escolhida"
+						hint="Só o som do programa dela. Numa tela inteira, vai o de tudo."
+						checked={audio === "window"}
+						onSelect={() => setAudio("window")}
+					/>
 					<AudioOption
 						label="Todo o sistema"
 						hint="Tudo que toca no computador, menos as vozes da chamada."
@@ -232,23 +256,26 @@ function ChangeBody({
 	const state = controller.getState();
 	const active = state.status === "active" ? state : null;
 
-	// O áudio de um programa só continua o dele, seja qual for a janela nova.
-	const processId =
-		active?.audioMode.mode === "application"
-			? active.audioMode.processId
-			: (active?.source.processId ?? null);
+	// O áudio era o da janela: troca junto com ela. Escolhido à parte, fica o mesmo.
+	const follows =
+		active?.audioMode.mode === "application" &&
+		active.audioMode.processId === active.source.processId;
 
 	const change = useCallback(() => {
 		void pick(
 			active?.cursor ?? true,
-			(source) =>
-				changeSource(controller, {
-					...source,
-					processId,
-				}),
+			async (source) => {
+				await changeSource(controller, source);
+				if (follows) {
+					await controller.update({
+						kind: "audio",
+						audio: audioFor("window", source),
+					});
+				}
+			},
 			onClose,
 		);
-	}, [pick, controller, onClose, active?.cursor, processId]);
+	}, [pick, controller, onClose, active?.cursor, follows]);
 
 	// O diálogo abre sozinho, uma vez: o `StrictMode` do dev monta duas.
 	const asked = useRef(false);
