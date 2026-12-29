@@ -27,6 +27,8 @@ mod notifications;
 mod overlay;
 mod permissions;
 mod power;
+#[cfg(target_os = "linux")]
+mod shell;
 mod shortcuts;
 mod tray;
 mod updater;
@@ -55,7 +57,10 @@ pub fn amf_probe(out: &std::path::Path, frames: u32) -> Result<String, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run(log_file: logging::LateFile) {
-    let context = tauri::generate_context!();
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+    let mut context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
+    shell::prepare(&mut context);
     // Sem aceleração de hardware (Configurações › Aplicativo), o WebView2 nasce com `--disable-gpu`.
     let gpu_disabled = gpu::disabled_at_start(&context.config().identifier);
     std::env::set_var(
@@ -63,7 +68,11 @@ pub fn run(log_file: logging::LateFile) {
         gpu::browser_args(gpu_disabled),
     );
 
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "linux")]
+    let builder = builder.channel_interceptor(shell::forward_channel);
+
+    let app = builder
         // O primeiro plugin: um segundo processo do app (aberto pelo link ou pelo menu Iniciar)
         // entrega os argumentos ao primeiro e fecha aqui, antes de os outros plugins rodarem.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -111,7 +120,13 @@ pub fn run(log_file: logging::LateFile) {
             // A janela nasce invisível (`tauri.conf.json`) e só aparece aqui, a não ser que o app
             // tenha subido com o Windows: aí fica na bandeja, sem piscar na tela. O
             // `single-instance` traz a janela se a pessoa abrir o app de novo.
-            if std::env::args().any(|arg| arg == TRAY_ARG) {
+            let in_tray = std::env::args().any(|arg| arg == TRAY_ARG);
+            // No Linux, a janela é a do Electron (`shell/`), que já abre visível ou escondida.
+            #[cfg(target_os = "linux")]
+            if shell::is_active() {
+                return shell::start(app, in_tray);
+            }
+            if in_tray {
                 tracing::info!("iniciado com o Windows: fica na bandeja");
             } else {
                 window::bring_to_front(app.handle());
