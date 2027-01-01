@@ -35,6 +35,7 @@ use tracing::{info, warn};
 use self::catalog::{Catalog, DetectableGame, Extra, ManualGame, Recognized, Source};
 use self::open::{OpenGame, OpenGames};
 use self::settings::{ActivitySettings, SeenGame};
+use crate::nvidia;
 
 #[cfg(target_os = "linux")]
 use self::linux as platform;
@@ -88,6 +89,9 @@ const RESCAN_EVERY: Duration = Duration::from_secs(10 * 60);
 
 /// O evento para o app.
 pub const CHANGED_EVENT: &str = "activity:changed";
+
+/// O evento de quando o driver da NVIDIA foi ajustado para um jogo (ADR 0043), com o nome dele.
+pub const CURSOR_FIXED_EVENT: &str = "activity:cursor-fixed";
 
 /// O jogo do cartão, como o app recebe.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -172,6 +176,8 @@ pub struct Activity {
     dir: PathBuf,
     extra: Extra,
     state: Mutex<State>,
+    /// O jogo em primeiro plano que está sendo olhado atrás do OpenGL da NVIDIA.
+    opengl: Mutex<nvidia::Watch>,
     /// Se a thread está rodando.
     running: AtomicBool,
 }
@@ -214,6 +220,7 @@ impl Activity {
                 icons: HashMap::new(),
             }),
             extra,
+            opengl: Mutex::default(),
             running: AtomicBool::new(false),
         });
         if activity.lock().settings.enabled {
@@ -292,6 +299,7 @@ impl Activity {
     /// uma vez só, quando aparece.
     fn tick(&self) {
         let foreground = platform::foreground();
+        let front = foreground.clone();
         let processes = platform::processes();
         let mut state = self.lock();
         state.open.retain_alive(platform::still_running);
@@ -343,6 +351,56 @@ impl Activity {
         }
         drop(state);
         self.publish();
+        if let Some((pid, exe, started_ms)) = front {
+            self.fix_cursor(pid, &exe, started_ms);
+        }
+    }
+
+    /// Ajusta o driver da NVIDIA para o jogo em primeiro plano, se ele usa OpenGL: sem isso, o
+    /// cursor some para quem joga em tela cheia e transmite (ADR 0043). Uma vez só por jogo: se a
+    /// pessoa desfizer no painel da NVIDIA, fica desfeito.
+    ///
+    /// # Bloqueia
+    ///
+    /// Na vez do ajuste, o driver lê e grava os perfis dele.
+    fn fix_cursor(&self, pid: u32, exe: &str, started_ms: i64) {
+        let path = nvidia::exe_path(exe);
+        let Some(game) = ({
+            let state = self.lock();
+            let done = state.settings.cursor_fixed.contains(&path);
+            (!done)
+                .then(|| state.open.name_of(pid).map(str::to_owned))
+                .flatten()
+        }) else {
+            return;
+        };
+        let found = self
+            .opengl
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .found_opengl((pid, started_ms));
+        if !found {
+            return;
+        }
+        match nvidia::show_cursor_when_shared(&path, &game) {
+            Ok(outcome) => {
+                info!(jogo = %game, ?outcome, "cursor na tela cheia: perfil da NVIDIA");
+                {
+                    let mut state = self.lock();
+                    state.settings.cursor_fixed.push(path);
+                    self.save(&state);
+                }
+                if outcome == nvidia::Outcome::Applied {
+                    if let Err(error) = self.app.emit(CURSOR_FIXED_EVENT, &game) {
+                        warn!(%error, "não foi possível avisar o ajuste da NVIDIA ao app");
+                    }
+                }
+            }
+            // Tenta de novo na próxima vez que o jogo abrir.
+            Err(error) => {
+                warn!(jogo = %game, %error, "cursor na tela cheia: não deu para ajustar a NVIDIA");
+            }
+        }
     }
 
     /// Põe o jogo no topo dos que já abriram neste PC e grava.

@@ -32,6 +32,8 @@ pub struct ActivitySettings {
     pub manual: Vec<ManualGame>,
     /// Do mais recente para o mais antigo.
     pub seen: Vec<SeenGame>,
+    /// O caminho dos `.exe` que já tiveram o ajuste do cursor na NVIDIA (ADR 0043): cada um, uma vez só.
+    pub cursor_fixed: Vec<String>,
 }
 
 impl Default for ActivitySettings {
@@ -41,6 +43,7 @@ impl Default for ActivitySettings {
             hidden: Vec::new(),
             manual: Vec::new(),
             seen: Vec::new(),
+            cursor_fixed: Vec::new(),
         }
     }
 }
@@ -144,7 +147,7 @@ mod tests {
         // Um arquivo de uma versão sem os campos novos completa com o padrão.
         std::fs::write(&path, r#"{"enabled": false}"#).unwrap();
         let old = ActivitySettings::load(&path);
-        assert!(!old.enabled && old.seen.is_empty());
+        assert!(!old.enabled && old.seen.is_empty() && old.cursor_fixed.is_empty());
 
         let mut settings = ActivitySettings::default();
         settings.set_hidden("a", true);

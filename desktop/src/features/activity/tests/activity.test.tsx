@@ -2,14 +2,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { toast } from "@/components/ui/toast";
 import type { ActivitySettingsView, CaptureSource } from "@/lib/tauri/commands";
 import {
 	activitySettings,
+	onCursorFixed,
 	removeGame,
 	setActivityEnabled,
 	setGameHidden,
 } from "@/lib/tauri/commands";
 import { ActivitySettings } from "../components/ActivitySettings";
+import { ActivitySync } from "../components/ActivitySync";
 import { windowChoices } from "../components/AddGameDialog";
 import { lastSeenLabel, playTime } from "../model/playTime";
 
@@ -19,6 +22,13 @@ vi.mock("@/lib/tauri/commands", async (importOriginal) => ({
 	setActivityEnabled: vi.fn(async () => {}),
 	setGameHidden: vi.fn(async () => {}),
 	removeGame: vi.fn(async () => {}),
+	activityState: vi.fn(async () => null),
+	onActivityChanged: vi.fn(async () => () => {}),
+	onCursorFixed: vi.fn(async () => () => {}),
+}));
+
+vi.mock("@/features/identity", () => ({
+	useSession: () => ({ status: "offline" }),
 }));
 
 const SETTINGS: ActivitySettingsView = {
@@ -153,5 +163,20 @@ describe("Configurações › Atividade", () => {
 			await screen.findByRole("button", { name: "Tirar Novo" }),
 		);
 		expect(removeGame).toHaveBeenCalledWith(String.raw`E:\Novo\novo.exe`);
+	});
+});
+
+describe("cursor na tela cheia com NVIDIA", () => {
+	it("avisa que o jogo foi ajustado e quando passa a valer", () => {
+		const add = vi.spyOn(toast, "add").mockReturnValue("id");
+		render(<ActivitySync />);
+		vi.mocked(onCursorFixed).mock.calls[0]?.[0]("Brotato");
+		expect(add).toHaveBeenCalledWith(
+			expect.objectContaining({
+				title: "Brotato: o cursor não deve mais sumir ao transmitir",
+				description: expect.stringContaining("próxima vez"),
+			}),
+		);
+		add.mockRestore();
 	});
 });

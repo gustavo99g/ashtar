@@ -41,6 +41,7 @@ vi.mock("@/lib/tauri/commands", () => ({
 	onOverlayAction: vi.fn(() => Promise.resolve(() => {})),
 	publishOverlayState: vi.fn(() => Promise.resolve()),
 	onActivityChanged: vi.fn(() => Promise.resolve(() => {})),
+	onCursorFixed: vi.fn(() => Promise.resolve(() => {})),
 	activityDetectableEtag: vi.fn(() => Promise.resolve(null)),
 	activitySetDetectable: vi.fn(() => Promise.resolve()),
 	login: vi.fn(),

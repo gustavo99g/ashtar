@@ -278,6 +278,14 @@ menos de 150 MB.
 
 **Testado:**
 
+### M30 — O cursor do Brotato em tela cheia com NVIDIA (ADR 0043)
+
+1. Num PC com placa NVIDIA, com o Ashtar aberto, abrir o Brotato e esperar uns 10 segundos.
+2. Conferir no Ashtar o aviso "o cursor não deve mais sumir ao transmitir" (ou, no log, "cursor na tela cheia").
+3. Fechar e abrir o Brotato de novo, em tela cheia, e transmitir a janela dele.
+
+**Tem de acontecer:** quem joga vê o cursor durante a transmissão, e quem assiste também. Sem o aviso, mandar os logs.
+
 ## Aplicação
 
 ### A01 — Convite válido
