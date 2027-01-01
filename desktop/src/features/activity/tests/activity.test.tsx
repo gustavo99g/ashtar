@@ -2,8 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { ActivitySettingsView, CaptureSource } from "@/lib/tauri/commands";
 import { toast } from "@/components/ui/toast";
+import type { ActivitySettingsView, CaptureSource } from "@/lib/tauri/commands";
 import {
 	activitySettings,
 	onCursorFixed,
@@ -11,8 +11,8 @@ import {
 	setActivityEnabled,
 	setGameHidden,
 } from "@/lib/tauri/commands";
-import { ActivitySync } from "../components/ActivitySync";
 import { ActivitySettings } from "../components/ActivitySettings";
+import { ActivitySync } from "../components/ActivitySync";
 import { windowChoices } from "../components/AddGameDialog";
 import { lastSeenLabel, playTime } from "../model/playTime";
 
@@ -133,9 +133,7 @@ describe("Configurações › Atividade", () => {
 		expect(screen.getByText("Novo")).toBeInTheDocument();
 		expect(screen.getByText("Adicionado, ainda não abriu")).toBeInTheDocument();
 		// Só os adicionados têm o X.
-		expect(
-			screen.getByRole("button", { name: "Tirar Meu jogo" }),
-		).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Tirar Meu jogo" })).toBeInTheDocument();
 		expect(
 			screen.queryByRole("button", { name: "Tirar Hades" }),
 		).not.toBeInTheDocument();
@@ -147,9 +145,7 @@ describe("Configurações › Atividade", () => {
 			await screen.findByRole("switch", { name: "Mostrar Hades" }),
 		);
 		expect(setGameHidden).toHaveBeenCalledWith("hades", true);
-		await userEvent.click(
-			screen.getByRole("switch", { name: "Mostrar Meu jogo" }),
-		);
+		await userEvent.click(screen.getByRole("switch", { name: "Mostrar Meu jogo" }));
 		expect(setGameHidden).toHaveBeenCalledWith("meu", false);
 	});
 
@@ -177,7 +173,7 @@ describe("cursor na tela cheia com NVIDIA", () => {
 		vi.mocked(onCursorFixed).mock.calls[0]?.[0]("Brotato");
 		expect(add).toHaveBeenCalledWith(
 			expect.objectContaining({
-				title: "Brotato: o cursor não some mais ao transmitir",
+				title: "Brotato: o cursor não deve mais sumir ao transmitir",
 				description: expect.stringContaining("próxima vez"),
 			}),
 		);

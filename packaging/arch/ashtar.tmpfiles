@@ -1,0 +1,4 @@
+# A identificação da placa-mãe, que o Linux só mostra ao root e o Windows mostra a qualquer programa.
+# O Ashtar calcula dela a chave do computador: a mesma nos dois sistemas, e a conta é uma só.
+z /sys/firmware/dmi/tables/smbios_entry_point 0444 root root -
+z /sys/firmware/dmi/tables/DMI 0444 root root -

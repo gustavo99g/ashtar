@@ -98,6 +98,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// O nome do programa, como no disco: `/jogos/Hades/Hades.exe` → `Hades.exe`.
+#[cfg(target_os = "linux")]
+pub fn program_name(exe: &str) -> &str {
+    exe.rsplit(['/', '\\']).next().unwrap_or(exe)
+}
+
 fn file_name(normalized: &str) -> &str {
     normalized.rsplit('/').next().unwrap_or(normalized)
 }

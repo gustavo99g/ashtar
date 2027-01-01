@@ -185,6 +185,20 @@ export default tseslint.config(
 		},
 	},
 	{
+		// A janela do Linux: o processo principal do Electron e a ponte dele, em CommonJS.
+		files: ["shell/**/*.cjs"],
+		languageOptions: {
+			sourceType: "commonjs",
+			globals: globals.node,
+		},
+		rules: { "@typescript-eslint/no-require-imports": "off" },
+	},
+	{
+		// A ponte roda na página.
+		files: ["shell/preload.cjs"],
+		languageOptions: { globals: globals.browser },
+	},
+	{
 		// AudioWorkletProcessor roda num escopo próprio, sem os globais de browser.
 		files: ["**/*.worklet.js"],
 		languageOptions: {

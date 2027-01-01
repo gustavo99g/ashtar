@@ -291,12 +291,11 @@ Regras que atravessam módulos. Quebrar uma delas costuma produzir bugs longe da
 
 ## Plataformas
 
-O Windows é a única plataforma suportada hoje. O código específico dele está isolado em
-`media/platform/win32/`, e o projeto é pensado para receber outras sem mexer no resto:
+O Windows é a plataforma do grupo, com o código específico em `media/platform/win32/`. As outras:
 
-- **Linux:** a avaliar depois. A captura passaria pelo portal do sistema com PipeWire, e o seletor de
-  fontes seria o do próprio sistema no Wayland. O risco principal é o suporte a WebRTC no webview do
-  Linux (WebKitGTK), que pode obrigar a voz a sair do React nessa plataforma.
+- **Linux** (ADR 0042): a interface roda no Electron do sistema, aberto pelo processo do Tauri e ligado a ele por um
+  socket (`desktop/shell/`, `src-tauri/src/shell/`), porque o WebKitGTK não tem WebRTC. A captura passa pelo portal e
+  pelo PipeWire (`media/platform/linux/`), e o overlay e os avisos, pelo `layer-shell`.
 - **macOS:** fora do escopo.
 - **Web:** possibilidade futura, sem compromisso. A voz funcionaria sem mudanças; o compartilhamento
   seria outra implementação do `ScreenShareController`, usando o `getDisplayMedia` do navegador.

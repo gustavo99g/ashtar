@@ -14,6 +14,8 @@
 
 pub mod catalog;
 pub mod launchers;
+#[cfg(target_os = "linux")]
+pub(crate) mod linux;
 mod open;
 pub mod settings;
 #[cfg(target_os = "windows")]
@@ -35,12 +37,16 @@ use self::open::{OpenGame, OpenGames};
 use self::settings::{ActivitySettings, SeenGame};
 use crate::nvidia;
 
+#[cfg(target_os = "linux")]
+use self::linux as platform;
 #[cfg(target_os = "windows")]
 use self::windows as platform;
 
-/// Fora do Windows não há janela nem processo: o app só roda no Windows, e isto só existe para o
-/// crate compilar nos testes de outras plataformas.
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "linux")]
+pub use self::linux::pid_of as window_pid;
+
+/// Nos outros sistemas não há app: isto só existe para o crate compilar.
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 mod platform {
     use std::path::PathBuf;
 
@@ -262,7 +268,11 @@ impl Activity {
 
     /// Lê os launchers do PC de novo e refaz o catálogo.
     fn rescan(&self) {
-        let installed = launchers::scan(platform::steam_root(), &platform::installed_programs());
+        #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+        let mut installed =
+            launchers::scan(platform::steam_root(), &platform::installed_programs());
+        #[cfg(target_os = "linux")]
+        installed.extend(platform::heroic_games());
         let mut state = self.lock();
         if state.installed != installed {
             info!(jogos = installed.len(), "jogos dos launchers");
@@ -354,10 +364,10 @@ impl Activity {
     ///
     /// Na vez do ajuste, o driver lê e grava os perfis dele.
     fn fix_cursor(&self, pid: u32, exe: &str, started_ms: i64) {
-        let file = nvidia::exe_name(exe);
+        let path = nvidia::exe_path(exe);
         let Some(game) = ({
             let state = self.lock();
-            let done = state.settings.cursor_fixed.contains(&file);
+            let done = state.settings.cursor_fixed.contains(&path);
             (!done)
                 .then(|| state.open.name_of(pid).map(str::to_owned))
                 .flatten()
@@ -372,12 +382,12 @@ impl Activity {
         if !found {
             return;
         }
-        match nvidia::show_cursor_when_shared(&file, &game) {
+        match nvidia::show_cursor_when_shared(&path, &game) {
             Ok(outcome) => {
                 info!(jogo = %game, ?outcome, "cursor na tela cheia: perfil da NVIDIA");
                 {
                     let mut state = self.lock();
-                    state.settings.cursor_fixed.push(file);
+                    state.settings.cursor_fixed.push(path);
                     self.save(&state);
                 }
                 if outcome == nvidia::Outcome::Applied {
@@ -638,6 +648,27 @@ impl Activity {
 /// O `.exe` do processo dono da janela `hwnd` (o overlay pergunta pela janela em primeiro plano).
 pub fn window_exe(hwnd: u64) -> Option<String> {
     platform::window_exe(hwnd)
+}
+
+/// Os programas abertos, na forma da lista do seletor (Adicionar jogo no Linux).
+pub fn programs() -> Vec<crate::media::sources::CaptureSource> {
+    #[cfg(target_os = "linux")]
+    {
+        use crate::media::sources::{CaptureSource, SourceRef};
+        platform::programs()
+            .into_iter()
+            .map(|(pid, exe)| CaptureSource {
+                source: SourceRef::Window(u64::from(pid)),
+                title: catalog::program_name(&exe).to_owned(),
+                process_id: Some(pid),
+                icon: None,
+                monitor: None,
+                minimized: false,
+            })
+            .collect()
+    }
+    #[cfg(not(target_os = "linux"))]
+    Vec::new()
 }
 
 fn now_ms() -> i64 {

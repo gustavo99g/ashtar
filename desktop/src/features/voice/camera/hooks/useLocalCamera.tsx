@@ -1,3 +1,4 @@
+import { SYSTEM_NAME as SYSTEM } from "@/lib/platform";
 import {
 	type LocalTrackPublication,
 	type Room,
@@ -93,7 +94,7 @@ export async function setCameraOn(room: Room, on: boolean): Promise<void> {
 			await unpublish(room).catch(() => undefined);
 			notice(
 				"Não foi possível ligar a câmera",
-				"Confira se outro programa está usando a câmera ou se o Windows bloqueou o acesso.",
+				`Confira se outro programa está usando a câmera ou se o ${SYSTEM} bloqueou o acesso.`,
 			);
 		}
 	} finally {

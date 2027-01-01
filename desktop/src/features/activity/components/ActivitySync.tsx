@@ -44,7 +44,7 @@ export function ActivitySync() {
 	useEffect(() => {
 		const unlisten = onCursorFixed((name) => {
 			toast.add({
-				title: `${name}: o cursor não some mais ao transmitir`,
+				title: `${name}: o cursor não deve mais sumir ao transmitir`,
 				description:
 					"O Ashtar ajustou a NVIDIA para este jogo. Vale a partir da próxima vez que você abrir o jogo.",
 				data: { tone: "success" },

@@ -21,6 +21,7 @@ cartão mudar só os jogos que precisam, e não a configuração global.
 
 - Com um jogo reconhecido em primeiro plano que usa o OpenGL da NVIDIA, o Ashtar liga a opção no perfil **daquele jogo**,
   pela NVAPI (`nvapi64.dll`, DRS, opção `0x20D690F8` = 1). Sem perfil para o `.exe`, cria o "Ashtar: <jogo>".
+  O `.exe` vai com o caminho inteiro, para não pegar outro programa de mesmo nome.
 - O OpenGL da NVIDIA é reconhecido pela janela escondida `NVOpenGLPbuffer` que o driver cria no processo. Nada abre o
   processo do jogo, por causa dos anti-cheats.
 - **Uma vez só por jogo** (`cursor_fixed` no `activity.json`): quem desfizer no painel da NVIDIA fica com o dele. Um valor

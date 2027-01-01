@@ -30,6 +30,10 @@ const STABLE_ENDPOINT: &str =
 const BETA_ENDPOINT: &str =
     "https://github.com/gustavo99g/ashtar-releases/releases/download/beta/latest.json";
 
+/// Se o app se atualiza sozinho: não no desenvolvimento, nem no Linux, onde quem atualiza é o pacote
+/// do sistema (ADR 0042).
+const SELF_UPDATES: bool = cfg!(all(windows, not(debug_assertions)));
+
 const CHECK_INTERVAL: Duration = Duration::from_secs(3 * 60 * 60);
 
 fn endpoint(channel: Channel) -> &'static str {
@@ -243,6 +247,51 @@ impl AutoUpdate {
     }
 }
 
+/// O pacote do Arch de cada versão, publicado junto do instalador do Windows.
+#[cfg(target_os = "linux")]
+pub fn package_command(version: &str) -> String {
+    format!(
+        "sudo pacman -U https://github.com/gustavo99g/ashtar-releases/releases/download/v{version}/ashtar-{version}-1-x86_64.pkg.tar.zst"
+    )
+}
+
+#[cfg(target_os = "linux")]
+impl AutoUpdate {
+    /// A versão do canal, se for mais nova do que esta. No Linux o app só avisa: quem instala é o
+    /// `pacman`, com a senha da pessoa.
+    pub async fn newer_package(&self, app: &AppHandle) -> Result<Option<String>, reqwest::Error> {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        #[derive(serde::Deserialize)]
+        struct Manifest {
+            version: String,
+        }
+        let manifest: Manifest = reqwest::Client::new()
+            .get(endpoint(self.current_channel()))
+            .timeout(Duration::from_secs(20))
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        let current = app.package_info().version.to_string();
+        Ok(is_newer(&manifest.version, &current).then_some(manifest.version))
+    }
+}
+
+/// Só números e pontos: a versão também entra no comando que a pessoa copia.
+#[cfg(target_os = "linux")]
+fn is_newer(candidate: &str, current: &str) -> bool {
+    let parse = |version: &str| -> Option<Vec<u32>> {
+        let parts: Vec<u32> = version
+            .split('.')
+            .map(str::parse)
+            .collect::<Result<_, _>>()
+            .ok()?;
+        (parts.len() == 3).then_some(parts)
+    };
+    matches!((parse(candidate), parse(current)), (Some(new), Some(old)) if new > old)
+}
+
 /// Falhas que só significam "não deu para falar com o GitHub agora".
 fn is_network(error: &Error) -> bool {
     matches!(
@@ -268,8 +317,8 @@ fn failure_text(error: &Error) -> &'static str {
 /// Verifica agora e depois a cada 3 horas, enquanto o app estiver aberto.
 /// Não faz nada no desenvolvimento.
 pub fn spawn_periodic_check(app: AppHandle) {
-    if cfg!(debug_assertions) {
-        tracing::debug!("atualização automática desligada no desenvolvimento");
+    if !SELF_UPDATES {
+        tracing::debug!("atualização automática desligada");
         return;
     }
     tauri::async_runtime::spawn(async move {
@@ -283,7 +332,7 @@ pub fn spawn_periodic_check(app: AppHandle) {
 /// Uma verificação avulsa, sem esperar o resultado (ele chega por `on_event`).
 /// Não faz nada no desenvolvimento.
 pub fn check_in_background(app: AppHandle) {
-    if cfg!(debug_assertions) {
+    if !SELF_UPDATES {
         return;
     }
 
@@ -295,6 +344,15 @@ pub fn check_in_background(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_versao_nova_do_pacote() {
+        assert!(is_newer("1.10.0", "1.9.3"));
+        assert!(!is_newer("1.2.0", "1.2.0"));
+        assert!(!is_newer("1.1.9", "1.2.0"));
+        assert!(!is_newer("9.9.9; rm -rf", "1.2.0"));
+    }
 
     #[test]
     fn so_o_erro_de_assinatura_fala_da_assinatura() {

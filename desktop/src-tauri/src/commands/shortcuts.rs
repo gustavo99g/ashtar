@@ -1,7 +1,7 @@
 //! Os atalhos globais (`shortcuts/`): o app manda a lista e liga ou desliga a gravação.
 
 use crate::error::AppError;
-use crate::shortcuts::{Binding, Input, Message, MouseButton, Shortcuts};
+use crate::shortcuts::{Binding, Input, Message, MouseButton, Shortcuts, Status};
 use tauri::State;
 
 /// Troca a lista de atalhos que o gancho ouve. Mandada ao abrir o app e a cada mudança.
@@ -40,4 +40,10 @@ pub async fn shortcuts_input(
     };
     shortcuts.send(Message::WindowInput(input, down));
     Ok(())
+}
+
+/// Quem entrega os atalhos com outra janela em foco, e o que ele aceitou (tela Atalhos, no Linux).
+#[tauri::command]
+pub async fn shortcuts_status(shortcuts: State<'_, Shortcuts>) -> Result<Status, AppError> {
+    Ok(shortcuts.status())
 }

@@ -76,7 +76,8 @@ O primeiro item depois de a 1.0 fechar (decisão 16 do plano da v1.0): `1.0.x` o
 
 As miniaturas foram adiantadas para a v0.2.4 e o aviso de conteúdo protegido entrou na v0.8; Linux, depois da v1.0; sem versão para funcionalidades novas de voz.
 
-- [ ] Suporte a Linux (risco principal: WebRTC no WebKitGTK) e versão web.
+- [x] Suporte a Linux: a base na v1.1 (ADR 0041) e o app inteiro na v1.2 (ADR 0042).
+- [ ] Versão web.
 - [ ] Qualquer funcionalidade nova de voz além do que já existe.
 - [ ] `@todos`, silenciar com prazo e grupos privados com mais de duas pessoas (fora da v0.3).
 - [ ] Moderação nas ligações privadas e o "Jogando X" visível para os outros (fora da v0.8, 22/11).

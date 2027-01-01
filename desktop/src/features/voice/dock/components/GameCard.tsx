@@ -37,6 +37,7 @@ import {
 	useScreenShareState,
 } from "@/features/screen-share";
 import { paths } from "@/lib/paths";
+import { isLinux } from "@/lib/platform";
 import { type GameView, setGameHidden } from "@/lib/tauri/commands";
 import { cn } from "@/lib/utils";
 import { useRoomOccupancy } from "../../members/hooks/useRoomOccupancy";
@@ -109,6 +110,10 @@ export async function shareGame(
 	if (useWaitingGameWindow.getState().waiting) return;
 	const started = Date.now();
 	try {
+		if (isLinux()) {
+			await shareProcessWindow(controller, game.pid, choice, game.name);
+			return;
+		}
 		for (;;) {
 			// O jogo do cartão agora, com os processos de agora; fechou, desiste.
 			const current = useActivityStore.getState().game ?? null;

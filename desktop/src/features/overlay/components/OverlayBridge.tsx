@@ -9,6 +9,7 @@
  * Quem está na sala e quem fala vem do LiveKit, que só existe dentro da sala conectada: o
  * [`LiveMembersFeed`] mora dentro dela e escreve num store.
  */
+import { isLinux } from "@/lib/platform";
 import { useQueries } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
@@ -38,6 +39,7 @@ import { listVoiceParticipants } from "@/lib/api";
 import {
 	type AudioMode,
 	NO_OVERLAY,
+	overlayClose,
 	onOverlayAction,
 	onOverlayView,
 	type OverlayView,
@@ -277,6 +279,8 @@ export async function act(action: OverlayAction, voice: Voice): Promise<void> {
 				picked && OVERLAY_QUALITIES.some((q) => q.id === picked.quality)
 					? (picked as ShareChoice)
 					: undefined;
+			// O diálogo do sistema abre por baixo do overlay: ele sai da frente antes.
+			if (isLinux()) await overlayClose();
 			const game = useActivityStore.getState().game;
 			if (
 				action.game &&
@@ -292,7 +296,7 @@ export async function act(action: OverlayAction, voice: Voice): Promise<void> {
 					action.pid,
 					choice,
 				);
-				if (!found)
+				if (!found && !isLinux())
 					failed(
 						"Não deu para transmitir",
 						new Error("A janela não está na lista de janelas."),
@@ -315,8 +319,13 @@ export async function act(action: OverlayAction, voice: Voice): Promise<void> {
 			if (state.status !== "active") return;
 			let audio: AudioMode;
 			if (action.audio === "application") {
-				if (state.source.processId === null) return;
-				audio = { mode: "application", processId: state.source.processId };
+				// No Linux a fonte não diz de que programa é: vale o jogo aberto.
+				const processId =
+					state.source.processId ??
+					(isLinux() ? useActivityStore.getState().game?.pid : null) ??
+					null;
+				if (processId === null) return;
+				audio = { mode: "application", processId };
 			} else {
 				audio = { mode: action.audio };
 			}

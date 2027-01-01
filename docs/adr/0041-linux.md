@@ -1,5 +1,7 @@
 # 0041 — A base do Linux
 
+> A [0042](0042-linux-completo.md) (v1.2) põe a voz, a transmissão e o resto no Linux, e troca o pacote e o CI.
+
 - **Status:** proposta (passa a aceita quando o caso L01 passar)
 - **Data:** 2026-12
 

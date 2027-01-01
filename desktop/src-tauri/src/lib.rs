@@ -17,9 +17,13 @@ mod api;
 mod changelog;
 mod commands;
 mod deep_link;
+#[cfg(target_os = "linux")]
+mod desktop_entry;
 mod error;
 mod gpu;
 mod identity;
+#[cfg(target_os = "linux")]
+mod layer;
 mod log_bundle;
 pub mod logging;
 mod media;
@@ -28,9 +32,13 @@ mod nvidia;
 mod overlay;
 mod permissions;
 mod power;
+#[cfg(target_os = "linux")]
+mod shell;
 mod shortcuts;
 mod tray;
 mod updater;
+#[cfg(target_os = "linux")]
+mod wayland;
 mod webview_process;
 mod window;
 
@@ -56,7 +64,10 @@ pub fn amf_probe(out: &std::path::Path, frames: u32) -> Result<String, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run(log_file: logging::LateFile) {
-    let context = tauri::generate_context!();
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+    let mut context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
+    shell::prepare(&mut context);
     // Sem aceleração de hardware (Configurações › Aplicativo), o WebView2 nasce com `--disable-gpu`.
     let gpu_disabled = gpu::disabled_at_start(&context.config().identifier);
     std::env::set_var(
@@ -64,7 +75,11 @@ pub fn run(log_file: logging::LateFile) {
         gpu::browser_args(gpu_disabled),
     );
 
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "linux")]
+    let builder = builder.channel_interceptor(shell::forward_channel);
+
+    let app = builder
         // O primeiro plugin: um segundo processo do app (aberto pelo link ou pelo menu Iniciar)
         // entrega os argumentos ao primeiro e fecha aqui, antes de os outros plugins rodarem.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -96,6 +111,11 @@ pub fn run(log_file: logging::LateFile) {
             app.manage(commands::updater::create_auto_update(app.handle()));
             app.manage(commands::thumbnails::Thumbnails::default());
             app.manage(commands::black_watch::BlackWatches::default());
+            #[cfg(target_os = "linux")]
+            {
+                desktop_entry::prepare(app.handle());
+                wayland::start();
+            }
             app.manage(shortcuts::start(app.handle()));
             app.manage(activity::Activity::start(app.handle()));
             power::watch_resume(app.handle());
@@ -112,7 +132,13 @@ pub fn run(log_file: logging::LateFile) {
             // A janela nasce invisível (`tauri.conf.json`) e só aparece aqui, a não ser que o app
             // tenha subido com o Windows: aí fica na bandeja, sem piscar na tela. O
             // `single-instance` traz a janela se a pessoa abrir o app de novo.
-            if std::env::args().any(|arg| arg == TRAY_ARG) {
+            let in_tray = std::env::args().any(|arg| arg == TRAY_ARG);
+            // No Linux, a janela é a do Electron (`shell/`), que já abre visível ou escondida.
+            #[cfg(target_os = "linux")]
+            if shell::is_active() {
+                return shell::start(app, in_tray);
+            }
+            if in_tray {
                 tracing::info!("iniciado com o Windows: fica na bandeja");
             } else {
                 window::bring_to_front(app.handle());
@@ -122,6 +148,8 @@ pub fn run(log_file: logging::LateFile) {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::screen_share::list_capture_sources,
+            commands::screen_share::pick_capture_source,
+            commands::screen_share::list_share_audio_apps,
             commands::screen_share::screen_share_start,
             commands::screen_share::screen_share_update,
             commands::screen_share::screen_share_stop,
@@ -166,6 +194,7 @@ pub fn run(log_file: logging::LateFile) {
             commands::shortcuts::shortcuts_set,
             commands::shortcuts::shortcuts_record,
             commands::shortcuts::shortcuts_input,
+            commands::shortcuts::shortcuts_status,
             commands::activity::activity_state,
             commands::activity::activity_settings,
             commands::activity::set_activity_enabled,
@@ -173,6 +202,7 @@ pub fn run(log_file: logging::LateFile) {
             commands::activity::add_game,
             commands::activity::remove_game,
             commands::activity::activity_windows,
+            commands::activity::activity_programs,
             commands::activity::activity_detectable_etag,
             commands::activity::activity_set_detectable,
             commands::clips::clip_cut,
@@ -193,7 +223,8 @@ pub fn run(log_file: logging::LateFile) {
 
     app.run(move |app, event| match event {
         // A janela já existe (e o `setup` já rodou): na primeira abertura, cabe no monitor.
-        RunEvent::Ready if first_open => window::fit_to_monitor(app),
+        // No Linux a janela é a do Electron, que guarda o próprio tamanho.
+        RunEvent::Ready if first_open && cfg!(windows) => window::fit_to_monitor(app),
         RunEvent::ExitRequested { .. } => {
             // O plugin grava o tamanho da janela no `RunEvent::Exit`, mas o instalador da
             // atualização encerra o processo antes dele. Por isso a gravação vem aqui, antes.

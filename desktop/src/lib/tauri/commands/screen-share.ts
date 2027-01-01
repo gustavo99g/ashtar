@@ -47,6 +47,25 @@ export function listCaptureSources() {
 }
 
 /**
+ * Abre o diálogo do sistema para escolher a fonte (só no Linux, onde o app não enxerga as janelas).
+ * `null`: a pessoa cancelou.
+ */
+export function pickCaptureSource(cursor: boolean) {
+	return call<CaptureSource | null>("pick_capture_source", { cursor });
+}
+
+/** Um programa que está tocando som agora. */
+export interface AudioApp {
+	processId: number;
+	name: string;
+}
+
+/** Os programas tocando som, para transmitir o som de um só (só no Linux). */
+export function listShareAudioApps() {
+	return call<AudioApp[]>("list_share_audio_apps");
+}
+
+/**
  * Escuta o fim de um compartilhamento. Resolve com a função que cancela a
  * escuta; aguarde a Promise **antes** de iniciar, para não perder o evento de
  * uma sessão que termina logo.

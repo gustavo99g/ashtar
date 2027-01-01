@@ -2,6 +2,7 @@
  * O jogo aberto agora e Configurações › Atividade (ADR 0033). Espelha `commands/activity.rs` e
  * `activity/mod.rs`. Mudou lá, muda aqui.
  */
+import type { CaptureSource } from "./screen-share";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DetectableGame } from "@/lib/api";
 import { call } from "./core";
@@ -104,6 +105,11 @@ export function addGame(windowId: number, name: string) {
 
 export function removeGame(exe: string) {
 	return call<void>("remove_game", { exe });
+}
+
+/** No Linux, os programas abertos no lugar das janelas: o id de cada um é o processo. */
+export function activityPrograms() {
+	return call<CaptureSource[]>("activity_programs");
 }
 
 export function activityWindows(ids: number[]) {

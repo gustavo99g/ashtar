@@ -12,7 +12,7 @@ export type AudioChoice = AudioMode["mode"];
 /**
  * Os ajustes da transmissão no ar, para o popover do botão e o painel completo: mandar um ajuste
  * ao Rust (com o erro, se falhar, e a transmissão seguindo como estava) e as escolhas de áudio
- * que a fonte permite ("Do aplicativo" só para uma janela com processo).
+ * que a fonte permite ("Do aplicativo" só com o processo conhecido: o da janela, ou o do programa escolhido no Linux).
  */
 export function useShareControls(
 	controller: ScreenShareController,
@@ -39,7 +39,7 @@ export function useShareControls(
 
 	const processId = state.source.processId;
 	const audioChoices: AudioChoice[] =
-		state.source.source.kind === "window" && processId != null
+		processId != null
 			? ["off", "application", "system"]
 			: ["off", "system"];
 

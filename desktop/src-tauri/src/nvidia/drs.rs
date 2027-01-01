@@ -6,7 +6,7 @@
 use std::ffi::c_void;
 use std::mem::size_of;
 
-use windows_sys::Win32::Foundation::{FreeLibrary, HMODULE, HWND, LPARAM};
+use windows_sys::Win32::Foundation::{HMODULE, HWND, LPARAM};
 use windows_sys::Win32::System::LibraryLoader::{
     GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
 };
@@ -123,7 +123,8 @@ type CreateApplication = unsafe extern "C" fn(Handle, Handle, *mut Application) 
 type GetSetting = unsafe extern "C" fn(Handle, Handle, u32, *mut Setting) -> Status;
 type SetSetting = unsafe extern "C" fn(Handle, Handle, *mut Setting) -> Status;
 
-/// A DLL do driver, solta no fim.
+/// A DLL do driver. Fica carregada até o app fechar, como a da AMD: soltar uma DLL de driver com
+/// algo dela ainda em uso derrubaria o processo.
 struct Library(HMODULE);
 
 impl Library {
@@ -152,13 +153,6 @@ impl Library {
         Ok(unsafe {
             std::mem::transmute::<unsafe extern "system" fn() -> isize, QueryInterface>(found)
         })
-    }
-}
-
-impl Drop for Library {
-    fn drop(&mut self) {
-        // SAFETY: o módulo veio do `LoadLibraryExW` e é solto uma vez só.
-        unsafe { FreeLibrary(self.0) };
     }
 }
 
@@ -220,9 +214,7 @@ impl Drop for Session {
 
 /// Liga a opção no perfil do jogo `exe`, criando o perfil se o driver não tem um.
 pub fn prefer_dxgi(exe: &str, game: &str) -> Result<Outcome, String> {
-    // A ordem importa: a sessão fecha antes de a DLL ser solta.
-    let library = Library::open()?;
-    let query = library.query()?;
+    let query = Library::open()?.query()?;
 
     // SAFETY: cada número e cada tipo são os do `nvapi.h`.
     let (initialize, unload, create_session, destroy, load, save) = unsafe {
@@ -377,7 +369,7 @@ mod tests {
     fn sem_a_nvidia_falha_sem_derrubar() {
         // No CI não há placa NVIDIA: a DLL não existe, e o resto do app segue.
         if Library::open().is_err() {
-            assert!(prefer_dxgi("ashtar-teste.exe", "Teste").is_err());
+            assert!(prefer_dxgi("c:/ashtar/ashtar-teste.exe", "Teste").is_err());
         }
         assert!(!uses_opengl(std::process::id()));
     }
@@ -385,11 +377,11 @@ mod tests {
     #[test]
     #[ignore = "precisa de uma placa NVIDIA; cria o perfil \"Ashtar: Teste\" no driver"]
     fn liga_a_opcao_num_perfil_de_teste() {
-        let first = prefer_dxgi("ashtar-teste.exe", "Teste");
+        let first = prefer_dxgi("c:/ashtar/ashtar-teste.exe", "Teste");
         println!("{first:?}");
         assert!(first.is_ok());
         assert_eq!(
-            prefer_dxgi("ashtar-teste.exe", "Teste"),
+            prefer_dxgi("c:/ashtar/ashtar-teste.exe", "Teste"),
             Ok(Outcome::AlreadyOn)
         );
     }

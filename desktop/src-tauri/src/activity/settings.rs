@@ -32,7 +32,7 @@ pub struct ActivitySettings {
     pub manual: Vec<ManualGame>,
     /// Do mais recente para o mais antigo.
     pub seen: Vec<SeenGame>,
-    /// Os `.exe` que já tiveram o ajuste do cursor na NVIDIA (ADR 0043): cada um, uma vez só.
+    /// O caminho dos `.exe` que já tiveram o ajuste do cursor na NVIDIA (ADR 0043): cada um, uma vez só.
     pub cursor_fixed: Vec<String>,
 }
 

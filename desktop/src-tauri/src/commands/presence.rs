@@ -32,8 +32,14 @@ fn platform_idle_seconds() -> u64 {
     u64::from(now.wrapping_sub(info.dwTime)) / 1000
 }
 
-/// Fora do Windows (os testes), ninguém fica ocioso.
-#[cfg(not(windows))]
+/// No Linux, o compositor diz (`wayland.rs`).
+#[cfg(target_os = "linux")]
+fn platform_idle_seconds() -> u64 {
+    crate::wayland::idle_seconds()
+}
+
+/// Nos outros sistemas, ninguém fica ocioso.
+#[cfg(not(any(windows, target_os = "linux")))]
 fn platform_idle_seconds() -> u64 {
     0
 }

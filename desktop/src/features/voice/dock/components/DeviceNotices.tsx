@@ -1,3 +1,4 @@
+import { SYSTEM_NAME as SYSTEM } from "@/lib/platform";
 import { MicIcon, MicOffIcon, SpeakerIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { toast } from "@/components/ui/toast";
@@ -20,11 +21,11 @@ import { useVoice } from "../../room/hooks/useVoice";
 const NAMES: Record<DeviceKind, { title: string; fallback: string }> = {
 	input: {
 		title: "Seu microfone foi desconectado",
-		fallback: "Usando o microfone padrão do Windows",
+		fallback: `Usando o microfone padrão do ${SYSTEM}`,
 	},
 	output: {
 		title: "Sua saída de áudio foi desconectada",
-		fallback: "Usando a saída padrão do Windows",
+		fallback: `Usando a saída padrão do ${SYSTEM}`,
 	},
 };
 
@@ -111,7 +112,7 @@ function show(
 			const { title, fallback } = NAMES[notice.device];
 			shown[notice.device] = toast.add({
 				title,
-				description: name ? `Usando o padrão do Windows: ${name}` : fallback,
+				description: name ? `Usando o padrão do ${SYSTEM}: ${name}` : fallback,
 				data: {
 					tone: "warning",
 					media: (

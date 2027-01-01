@@ -6,7 +6,12 @@
  * "Tentar de novo" do aviso de áudio.
  */
 import { create } from "zustand";
-import type { CaptureSource, Quality } from "@/lib/tauri/commands";
+import { isLinux } from "@/lib/platform";
+import {
+	type CaptureSource,
+	pickCaptureSource,
+	type Quality,
+} from "@/lib/tauri/commands";
 import type { ScreenShareController, ShareRequest } from "../model/controller";
 import { type ShareAudioChoice, useShareDefaults } from "./shareDefaultsStore";
 
@@ -130,19 +135,43 @@ export function quickShareRequest(
 
 /**
  * Transmite a janela do processo `processId` sem abrir o seletor: começa uma transmissão, ou troca
- * a fonte da que está no ar. Devolve `false` se a janela não está na lista.
+ * a fonte da que está no ar. Devolve `false` se a janela não está na lista. No Linux, abre o diálogo
+ * do sistema, e `title` é o nome que a transmissão leva.
  */
 export async function shareProcessWindow(
 	controller: ScreenShareController,
 	processId: number,
 	choice?: ShareChoice,
+	title?: string,
 ): Promise<boolean> {
+	if (isLinux()) {
+		// O app não enxerga as janelas: o diálogo do sistema escolhe, e cancelar não é um erro.
+		const picked = await pickCaptureSource(
+			(choice ?? quickShareChoice()).cursor,
+		);
+		if (!picked) return true;
+		await shareSource(
+			controller,
+			{ ...picked, title: title ?? picked.title, processId },
+			choice,
+		);
+		return true;
+	}
 	const source = windowOfProcess(await controller.listSources(), processId);
 	if (!source) return false;
+	await shareSource(controller, source, choice);
+	return true;
+}
+
+/** Começa a transmitir `source`, ou troca para ela a transmissão que está no ar. */
+async function shareSource(
+	controller: ScreenShareController,
+	source: CaptureSource,
+	choice?: ShareChoice,
+): Promise<void> {
 	if (controller.getState().status === "active") {
 		await changeSource(controller, source);
 	} else {
 		await startShare(controller, quickShareRequest(source, choice));
 	}
-	return true;
 }

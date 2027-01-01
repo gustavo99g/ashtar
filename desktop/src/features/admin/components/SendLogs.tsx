@@ -1,3 +1,4 @@
+import { SYSTEM_NAME as SYSTEM } from "@/lib/platform";
 import { SendIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,7 @@ function SendLogsForm({ onDone }: { onDone: () => void }) {
 			<div className="flex flex-col gap-1.5">
 				<DialogTitle className="text-base">Enviar logs para o dono</DialogTitle>
 				<DialogDescription className="text-[13px] leading-[1.55]">
-					Vão os registros dos últimos 2 dias, com a versão do app e do Windows.
+					Vão os registros dos últimos 2 dias, com a versão do app e do {SYSTEM}.
 					Não têm mensagens, mas têm nicks. Só o dono vê.
 				</DialogDescription>
 			</div>

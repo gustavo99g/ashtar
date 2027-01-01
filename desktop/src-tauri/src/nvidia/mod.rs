@@ -48,15 +48,13 @@ fn keep(current: Option<Current>) -> Option<Outcome> {
     }
 }
 
-/// O nome do `.exe` sem a pasta, em minúsculas: a chave do jogo no perfil da NVIDIA.
-pub fn exe_name(exe: &str) -> String {
-    exe.rsplit(['\\', '/'])
-        .next()
-        .unwrap_or_default()
-        .to_lowercase()
+/// O caminho do `.exe` como a NVAPI pede (`c:/pasta/jogo.exe`), em minúsculas: a chave do jogo no
+/// perfil da NVIDIA. Com o caminho inteiro, outro programa de mesmo nome (`game.exe`) fica de fora.
+pub fn exe_path(exe: &str) -> String {
+    exe.replace('\\', "/").to_lowercase()
 }
 
-/// Liga a opção para o jogo `exe` (só o nome do arquivo, de [`exe_name`]).
+/// Liga a opção para o jogo `exe` (o caminho, de [`exe_path`]).
 ///
 /// # Bloqueia
 ///
@@ -132,10 +130,10 @@ mod tests {
     }
 
     #[test]
-    fn o_jogo_e_conhecido_pelo_nome_do_exe() {
-        assert_eq!(exe_name(r"C:\Steam\Brotato\Brotato.exe"), "brotato.exe");
-        assert_eq!(exe_name("c:/steam/brotato/brotato.exe"), "brotato.exe");
-        assert_eq!(exe_name(""), "");
+    fn o_jogo_e_conhecido_pelo_caminho_do_exe() {
+        let path = "c:/steam/brotato/brotato.exe";
+        assert_eq!(exe_path(r"C:\Steam\Brotato\Brotato.exe"), path);
+        assert_eq!(exe_path(path), path);
     }
 
     #[test]

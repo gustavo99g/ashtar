@@ -130,6 +130,18 @@ pub fn list_sources() -> Result<Vec<CaptureSource>, AppError> {
     Ok(sources)
 }
 
+/// Abre o diálogo do sistema para a pessoa escolher a fonte (o portal do Wayland). `None`: ela
+/// cancelou. Fora do Linux a escolha é pelo seletor do app, com [`list_sources`].
+pub async fn pick_source(cursor: bool) -> Result<Option<CaptureSource>, AppError> {
+    #[cfg(target_os = "linux")]
+    return platform::pick_source(cursor).await;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = cursor;
+        Err(AppError::Unsupported("diálogo de fontes do sistema"))
+    }
+}
+
 /// Os processos com alguma janela que entra no seletor. Bloqueia: enumera as janelas.
 pub fn shareable_window_pids() -> std::collections::HashSet<u32> {
     platform::shareable_window_pids()
