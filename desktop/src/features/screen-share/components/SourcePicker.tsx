@@ -32,15 +32,12 @@ import type {
 	Quality,
 	SourceRef,
 } from "@/lib/tauri/commands";
+import { isLinux } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { useThumbnails } from "../hooks/useThumbnails";
 import type { ScreenShareController } from "../model/controller";
 import { layoutMonitors } from "../model/monitorLayout";
-import {
-	QUALITY_ORDER,
-	SHARE_AUDIO_OPTIONS,
-	QUALITY_PRESETS,
-} from "../model/presets";
+import { SHARE_AUDIO_OPTIONS } from "../model/presets";
 import {
 	changeSource,
 	type PickerMode,
@@ -50,6 +47,8 @@ import {
 	initialShareAudio,
 	useShareDefaults,
 } from "../stores/shareDefaultsStore";
+import { QualityChoice, SectionLabel } from "./QualityChoice";
+import { SystemSourcePicker } from "./SystemSourcePicker";
 
 type Tab = "windows" | "screens";
 type AudioChoice = AudioMode["mode"];
@@ -100,6 +99,18 @@ export function SourcePicker({
 	mode = "start",
 	onClose,
 }: SourcePickerProps) {
+	if (isLinux()) {
+		// No Wayland quem mostra as janelas é o compositor, no diálogo dele.
+		return (
+			<SystemSourcePicker
+				controller={controller}
+				channelName={channelName}
+				open={open}
+				mode={mode}
+				onClose={onClose}
+			/>
+		);
+	}
 	return (
 		<Dialog
 			open={open}
@@ -318,44 +329,7 @@ function PickerBody({
 
 			{mode === "start" && (
 				<div className="grid grid-cols-2 gap-6 border-t border-border pt-4">
-					<div className="flex flex-col gap-2.5">
-						<SectionLabel>Qualidade</SectionLabel>
-						<div role="group" aria-label="Qualidade" className="flex gap-2">
-							{QUALITY_ORDER.map((value) => {
-								const preset = QUALITY_PRESETS[value];
-								const on = value === quality;
-								return (
-									<button
-										key={value}
-										type="button"
-										aria-pressed={on}
-										onClick={() => setQuality(value)}
-										className={cn(
-											"flex h-15 flex-1 flex-col items-center justify-center gap-[3px] rounded-lg border-2 transition-colors",
-											on
-												? "border-ring bg-secondary"
-												: "border-border hover:bg-secondary",
-										)}
-									>
-										<span
-											className={cn(
-												"text-[13px] font-semibold",
-												on ? "text-foreground" : "text-muted-foreground",
-											)}
-										>
-											{preset.label}
-										</span>
-										<span className="font-mono text-[11px] text-muted-foreground">
-											{preset.spec}
-										</span>
-									</button>
-								);
-							})}
-						</div>
-						<span className="text-xs leading-normal text-muted-foreground">
-							{QUALITY_PRESETS[quality].description}
-						</span>
-					</div>
+					<QualityChoice value={quality} onChange={setQuality} />
 
 					<fieldset className="flex flex-col gap-2.5">
 						<legend className="mb-2.5">
@@ -455,14 +429,6 @@ function PickerBody({
 /** A aba ativa do seletor fica no cinza-azulado do quadro, não no azul das outras abas. */
 const TAB_CLASS =
 	"h-8 rounded-[7px] font-semibold text-muted-foreground data-active:bg-secondary data-active:text-foreground";
-
-function SectionLabel({ children }: { children: ReactNode }) {
-	return (
-		<span className="text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase">
-			{children}
-		</span>
-	);
-}
 
 function Centered({ children }: { children: ReactNode }) {
 	return (

@@ -15,8 +15,8 @@ Ashtar é uma aplicação privada de comunicação para uma única comunidade, i
 
 | Plataforma | Situação |
 |---|---|
-| **Windows 10 e 11** | Suportado. É a única plataforma com o app completo. |
-| **Linux (x86_64)** | Em desenvolvimento (a partir da 1.1, ADR 0041): o app compila, abre e conversa no chat. A voz e a transmissão ainda não funcionam, porque o WebKitGTK das distribuições vem sem WebRTC. |
+| **Windows 10 e 11** | Suportado. |
+| **Linux (x86_64)** | A partir da 1.2 (ADR 0042), feito para o Arch com Wayland: voz, câmera, transmissão, clipes, overlay, atalhos e avisos. Ver [No Linux](#no-linux). |
 | **macOS** | Fora do escopo. |
 
 A captura de áudio de um aplicativo específico usa um recurso recente do Windows. Em versões mais
@@ -126,27 +126,38 @@ pnpm install
 pnpm app:dev
 ```
 
-**No Linux**, instale antes as bibliotecas do sistema (a lista é a dos
-[pré-requisitos do Tauri](https://tauri.app/start/prerequisites/)):
+<a id="no-linux"></a>**No Linux**, o alvo é o Arch com Wayland (ADR 0042). O pacote pronto sai em cada versão:
 
 ```bash
-# Ubuntu e Debian
-sudo apt update
-sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
-  libayatana-appindicator3-dev librsvg2-dev pkg-config
-
-# Fedora
-sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel \
-  librsvg2-devel libxdo-devel
-sudo dnf group install "c-development"
-
-# Arch
-sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl appmenu-gtk-module \
-  libappindicator-gtk3 librsvg xdotool
+sudo pacman -U https://github.com/gustavo99g/ashtar-releases/releases/download/vVERSÃO/ashtar-VERSÃO-1-x86_64.pkg.tar.zst
 ```
 
-Se a janela abrir e ficar em branco (acontece com algumas placas NVIDIA), rode com
-`WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm app:dev`.
+Para rodar pelo código, instale antes:
+
+```bash
+sudo pacman -S --needed base-devel clang lld rustup nodejs pnpm electron webkit2gtk-4.1 gtk-layer-shell \
+  libayatana-appindicator pipewire gst-plugin-pipewire gst-plugin-va gst-plugins-base gst-plugins-bad gst-libav \
+  xdg-desktop-portal
+export CC=clang CXX=clang++   # o libwebrtc só compila com o clang 21 ou mais novo
+pnpm app:dev
+```
+
+- **Transmissão e atalhos:** precisam do portal do seu compositor (`xdg-desktop-portal-umbriel`, `-wlr`, `-kde`…).
+- **Qualquer tecla ou botão do mouse como atalho:** `sudo usermod -aG input $USER` e reiniciar. Sem isso, os atalhos
+  passam pelo compositor, que só aceita combinações com Ctrl, Alt ou Super e as teclas F. Com isso, os outros
+  programas que você abre também podem ler o teclado.
+- **Overlay e avisos fora da transmissão da tela inteira:** no Umbriel, no arquivo de configuração:
+
+  ```toml
+  [[layer_rule]]
+  match.namespace = "^ashtar-"
+  block_capture = true
+  ```
+
+- **Sem a placa de vídeo na transmissão** (para testar): `ASHTAR_ENCODER=software ashtar`.
+- **A mesma conta do Windows no mesmo computador:** o pacote já cuida disso. Rodando pelo código, sem o pacote:
+  `sudo install -m644 packaging/arch/ashtar.tmpfiles /etc/tmpfiles.d/ashtar.conf && sudo systemd-tmpfiles --create ashtar.conf`.
+- **O log** fica em `~/.local/share/com.gustavo99g.ashtar/logs`.
 
 Para ver as métricas de desempenho da captura no terminal, rode com `RUST_LOG=info,perf=debug`.
 Números de desempenho só valem em build de release.

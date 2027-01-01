@@ -1,3 +1,4 @@
+import { SYSTEM_NAME as OS_NAME } from "@/lib/platform";
 import { FolderOpenIcon, UnplugIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import {
@@ -49,7 +50,7 @@ import { VolumeSlider } from "./VolumeSlider";
  * o que vale enquanto isso: o padrão do Windows, até ele voltar.
  */
 
-/** O valor do "Padrão do Windows" no seletor. A lista não tem o "default" do WebView2. */
+/** O valor do `Padrão do ${OS_NAME}` no seletor. A lista não tem o "default" do WebView2. */
 const SYSTEM = "default";
 const SYSTEM_NAME = "Padrão do Windows";
 
@@ -312,7 +313,7 @@ function DevicePicker({
 				>
 					<UnplugIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" />
 					<span>
-						Desconectado. Até ele voltar, o Ashtar usa o padrão do Windows
+						Desconectado. Até ele voltar, o Ashtar usa o padrão do {OS_NAME}
 						{systemDevice ? `: ${systemDevice}.` : "."}
 					</span>
 				</p>

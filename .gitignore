@@ -51,3 +51,8 @@ dist-ssr
 # Os clipes da API em desenvolvimento, sem o R2 (ADR 0040).
 clips-dev/
 clip-drafts/
+
+# O pacote do Arch
+packaging/arch/*.pkg.tar.*
+packaging/arch/pkg
+packaging/arch/src

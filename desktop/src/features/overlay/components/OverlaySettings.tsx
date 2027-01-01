@@ -1,3 +1,4 @@
+import { isLinux } from "@/lib/platform";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gamepad2Icon, MonitorIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
@@ -111,8 +112,9 @@ export function OverlaySettings() {
 					Overlay
 				</h1>
 				<span className="text-[13px] text-muted-foreground">
-					Aparece por cima de jogos em tela cheia sem bordas. Em tela cheia
-					exclusiva ele não aparece.
+					{isLinux()
+						? "Aparece por cima de jogos em tela cheia. Numa transmissão da tela inteira, quem assiste também vê o overlay, a não ser que o compositor o esconda (no Umbriel, uma layer_rule com block_capture)."
+						: "Aparece por cima de jogos em tela cheia sem bordas. Em tela cheia exclusiva ele não aparece."}
 				</span>
 			</div>
 

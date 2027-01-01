@@ -87,7 +87,7 @@ export function SettingsLayout() {
 		<div className="absolute inset-0 z-30 flex bg-background">
 			<nav
 				aria-label="Configurações"
-				className="flex w-80 shrink-0 flex-col gap-0.5 overflow-y-auto bg-card py-14 pr-4 pl-12"
+				className="flex w-80 shrink-0 flex-col gap-0.5 overflow-y-auto bg-card py-14 pr-4 pl-12 max-[999px]:w-60 max-[999px]:pr-3 max-[999px]:pl-4"
 			>
 				<MenuGroup label="Você">
 					<MenuItem to={paths.settings.profile}>Perfil</MenuItem>
@@ -169,10 +169,11 @@ export function SettingsLayout() {
 				</span>
 			</nav>
 			<div className="relative flex min-w-0 flex-1 overflow-y-auto">
-				<div className="min-w-0 flex-1">
+				{/* Só um compositor em mosaico deixa a janela abaixo do mínimo de 1000 px. */}
+				<div className="min-w-0 flex-1 max-[999px]:[&>div]:pr-6 max-[999px]:[&>div]:pl-8">
 					<Outlet />
 				</div>
-				<div className="sticky top-0 flex shrink-0 flex-col items-center gap-1.5 self-start pt-14 pr-16">
+				<div className="sticky top-0 flex shrink-0 flex-col items-center gap-1.5 self-start pt-14 pr-16 max-[999px]:pr-6">
 					<button
 						type="button"
 						aria-label="Fechar configurações"

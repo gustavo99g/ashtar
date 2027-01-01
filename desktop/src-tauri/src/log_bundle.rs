@@ -113,7 +113,20 @@ pub fn windows_version() -> Option<String> {
     )
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "linux")]
+pub fn windows_version() -> Option<String> {
+    let text = std::fs::read_to_string("/etc/os-release").ok()?;
+    let name = text
+        .lines()
+        .find_map(|line| line.strip_prefix("PRETTY_NAME="))?
+        .trim_matches('"')
+        .to_owned();
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let session = std::env::var("XDG_SESSION_TYPE").unwrap_or_default();
+    Some(format!("{name} ({desktop} {session})"))
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub fn windows_version() -> Option<String> {
     None
 }

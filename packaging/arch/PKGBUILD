@@ -1,0 +1,60 @@
+# O Ashtar para o Arch (ADR 0042). Compila o checkout em que este arquivo está, sem baixar outro:
+#
+#   cd packaging/arch && VITE_API_URL=https://a-api-do-grupo makepkg -si
+#
+# O release (`.github/workflows/release.yml`) usa o mesmo arquivo e publica o pacote pronto.
+pkgname=ashtar
+pkgver=$(sed -n 's/^\t"version": "\(.*\)",$/\1/p' "${startdir:-$PWD}/../../desktop/package.json")
+pkgrel=1
+pkgdesc="Voz, chat e transmissão de tela do grupo"
+arch=(x86_64)
+url="https://github.com/gustavo99g/ashtar"
+license=(custom)
+depends=(
+	electron              # a janela, com o WebRTC
+	webkit2gtk-4.1        # o overlay e os avisos
+	gtk3
+	gtk-layer-shell
+	libayatana-appindicator
+	xdg-desktop-portal    # escolher a tela e os atalhos (com o portal do compositor)
+	pipewire              # pw-dump e pw-link: o som da transmissão
+	gst-plugin-pipewire
+	gst-plugin-va         # H.264 na placa
+	gst-plugins-base
+	gst-plugins-bad       # h264parse
+	gst-libav             # o AAC dos clipes
+	xdg-utils
+	desktop-file-utils
+)
+makedepends=(clang lld nodejs pnpm rust pkgconf)
+options=(!lto !debug)
+
+_root="$startdir/../.."
+
+build() {
+	if [ -z "${VITE_API_URL:-}" ] && ! grep -qs '^VITE_API_URL=' "$_root/.env"; then
+		error "Defina VITE_API_URL (o endereço da API) ou ponha no .env da raiz."
+		return 1
+	fi
+	cd "$_root/desktop"
+	# O libwebrtc da LiveKit só compila com o clang.
+	export CC=clang CXX=clang++
+	pnpm install --frozen-lockfile
+	pnpm tauri build --no-bundle
+}
+
+package() {
+	cd "$_root/desktop"
+	install -Dm755 src-tauri/target/release/ashtar "$pkgdir/usr/bin/ashtar"
+	install -d "$pkgdir/usr/lib/Ashtar"
+	cp -r dist shell "$pkgdir/usr/lib/Ashtar/"
+	install -Dm644 "$startdir/ashtar.desktop" \
+		"$pkgdir/usr/share/applications/com.gustavo99g.ashtar.desktop"
+	# A chave do computador igual à do Windows (ADR 0042).
+	install -Dm644 "$startdir/ashtar.tmpfiles" "$pkgdir/usr/lib/tmpfiles.d/ashtar.conf"
+	local size
+	for size in 32x32:32x32 128x128:128x128 128x128@2x:256x256 icon:512x512; do
+		install -Dm644 "src-tauri/icons/${size%%:*}.png" \
+			"$pkgdir/usr/share/icons/hicolor/${size##*:}/apps/ashtar.png"
+	done
+}

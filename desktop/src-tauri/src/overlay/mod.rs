@@ -26,6 +26,8 @@
 //! ([`NOTIFICATION_EVENT`]) e as configurações ([`SETTINGS_EVENT`]).
 
 mod decide;
+#[cfg(target_os = "linux")]
+mod linux;
 pub mod settings;
 #[cfg(windows)]
 mod windows;
@@ -48,15 +50,9 @@ use self::settings::{OverlayApp, OverlayPrefs, OverlaySettings};
 #[cfg(windows)]
 use self::windows as platform;
 
-/// Fora do Windows não há overlay: só existe para o crate compilar nos testes.
+/// Fora do Windows não há `HWND`: no Linux, quem mostra a janela é o `layer.rs` ([`Overlay::arrange`]).
 #[cfg(not(windows))]
 mod platform {
-    use super::decide::Foreground;
-
-    pub fn foreground() -> Option<Foreground> {
-        None
-    }
-
     pub fn exclusive_fullscreen() -> bool {
         false
     }
@@ -137,8 +133,8 @@ pub struct Overlay {
     runtime: Mutex<Runtime>,
 }
 
-/// Cria a janela do overlay, escondida. Falhar só deixa o app sem overlay.
-fn create_window(app: &App) {
+/// Cria a janela do overlay, escondida. Falhar só deixa o app sem overlay (`false`).
+fn create_window(app: &App) -> bool {
     let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("overlay.html".into()))
         .title("Ashtar overlay")
         .inner_size(1.0, 1.0)
@@ -153,22 +149,28 @@ fn create_window(app: &App) {
         .build();
     match built {
         Ok(window) => {
+            #[cfg(target_os = "linux")]
+            if !crate::layer::adopt(&window, crate::layer::OVERLAY) {
+                warn!("o compositor não tem o layer-shell: sem overlay");
+                return false;
+            }
             crate::media::focus::exclude_from_capture(&window, true);
             apply_mode(&window, false);
+            true
         }
-        Err(error) => warn!(%error, "não foi possível criar a janela do overlay"),
+        Err(error) => {
+            warn!(%error, "não foi possível criar a janela do overlay");
+            false
+        }
     }
 }
 
 /// Cria o overlay: a janela e a tarefa dele.
 ///
-/// Só o Windows tem as duas (ADR 0041). No Linux a janela derrubava o app ao abrir: deixar o mouse
-/// passar por uma janela ainda escondida é um `unwrap` em `None` no `tao` (GTK). O estado existe
-/// nos dois, porque os comandos das Configurações usam.
+/// No Linux, a tarefa só roda num compositor com o `layer-shell` (ADR 0042). O estado existe sempre,
+/// porque os comandos das Configurações usam.
 pub fn create(app: &App) -> Arc<Overlay> {
-    if cfg!(windows) {
-        create_window(app);
-    }
+    let created = create_window(app);
     let dir = app
         .path()
         .app_data_dir()
@@ -180,7 +182,7 @@ pub fn create(app: &App) -> Arc<Overlay> {
         file,
         runtime: Mutex::new(Runtime::default()),
     });
-    if !cfg!(windows) {
+    if cfg!(not(windows)) && !created {
         return overlay;
     }
     let task = Arc::clone(&overlay);
@@ -208,7 +210,12 @@ fn hwnd_of(window: &tauri::WebviewWindow) -> Option<isize> {
 /// O mouse e o foco do modo: no passivo, o mouse passa e o clique não pega o foco; aberto, a
 /// janela recebe tudo. O `WS_EX_NOACTIVATE` vai depois do resto: o Tauri refaz o estilo da janela
 /// quando muda o mouse ou mostra a janela, e levaria o nosso junto.
+///
+/// No Linux é o [`Overlay::arrange`]: mexer no mouse de uma janela escondida derruba o `tao`.
 fn apply_mode(window: &tauri::WebviewWindow, open: bool) {
+    if cfg!(target_os = "linux") {
+        return;
+    }
     if let Err(error) = window.set_ignore_cursor_events(!open) {
         warn!(%error, open, "não foi possível trocar o mouse do overlay");
     }
@@ -251,7 +258,11 @@ impl Overlay {
 
     /// Uma volta: a janela em primeiro plano, o veredito e o efeito.
     fn tick(&self) {
-        let foreground = platform::foreground();
+        #[cfg(target_os = "linux")]
+        if self.keeps_open() {
+            return;
+        }
+        let foreground = self.foreground();
         let verdict = self.judge(foreground.as_ref());
         match verdict {
             Verdict::Keep => {}
@@ -270,6 +281,41 @@ impl Overlay {
                 self.set_target(None);
             }
         }
+    }
+
+    #[cfg(windows)]
+    fn foreground(&self) -> Option<Foreground> {
+        platform::foreground()
+    }
+
+    #[cfg(target_os = "linux")]
+    fn foreground(&self) -> Option<Foreground> {
+        linux::foreground(&self.app.config().identifier)
+    }
+
+    #[cfg(not(any(windows, target_os = "linux")))]
+    fn foreground(&self) -> Option<Foreground> {
+        None
+    }
+
+    #[cfg(target_os = "linux")]
+    fn keeps_open(&self) -> bool {
+        let runtime = self.runtime();
+        runtime.open
+            && runtime
+                .target
+                .as_ref()
+                .is_some_and(|target| linux::keeps_open(target.hwnd))
+    }
+
+    /// No Linux, a janela inteira de uma vez: se aparece, em que monitor e quem recebe o mouse.
+    #[cfg(target_os = "linux")]
+    fn arrange(&self, runtime: &Runtime) {
+        let corner = runtime
+            .target
+            .as_ref()
+            .map_or((0, 0), |target| (target.monitor.left, target.monitor.top));
+        crate::layer::place_overlay(&self.app, runtime.shown, runtime.open, corner);
     }
 
     fn judge(&self, foreground: Option<&Foreground>) -> Verdict {
@@ -318,6 +364,7 @@ impl Overlay {
         if let Some(target) = &target {
             info!(app = %target.name, jogo = target.game, "overlay ativo");
             runtime.first = runtime.greeted.insert(target.exe.to_ascii_lowercase());
+            #[cfg(not(target_os = "linux"))]
             if let Some(window) = self.window() {
                 let monitor = target.monitor;
                 let placed = window
@@ -344,6 +391,15 @@ impl Overlay {
     /// Mostra ou esconde a janela pelo estado, e avisa as janelas se o que elas sabem mudou.
     fn refresh(&self, runtime: &mut Runtime) {
         let show = runtime.target.is_some() && (runtime.content || runtime.open);
+        #[cfg(target_os = "linux")]
+        {
+            // O alvo novo pode estar em outro monitor, e abrir muda o mouse e o teclado.
+            if show || show != runtime.shown {
+                runtime.shown = show;
+                self.arrange(runtime);
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
         if show != runtime.shown {
             if let Some(window) = self.window() {
                 let result = if show { window.show() } else { window.hide() };

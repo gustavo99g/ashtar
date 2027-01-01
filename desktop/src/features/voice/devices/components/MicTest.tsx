@@ -1,3 +1,4 @@
+import { SYSTEM_NAME as SYSTEM } from "@/lib/platform";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useInputLevel } from "../../input/hooks/useInputLevel";
@@ -62,7 +63,7 @@ export function MicTest() {
 			{test.failed && (
 				<p className="text-xs text-warning-text">
 					Não foi possível abrir o microfone. Confira se ele está conectado e
-					se o Windows deixa o Ashtar usá-lo.
+					se o {SYSTEM} deixa o Ashtar usá-lo.
 				</p>
 			)}
 		</div>

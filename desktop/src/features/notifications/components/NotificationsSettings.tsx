@@ -4,6 +4,7 @@
  *
  * O status Ocupado cala tudo, por cima destas chaves; o aviso no topo lembra disso.
  */
+import { SYSTEM_NAME as SYSTEM } from "@/lib/platform";
 import { BellRingIcon, PlayIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -288,7 +289,7 @@ export function NotificationsSettings() {
 							)}
 						>
 							{test === "quiet"
-								? "O Windows pediu silêncio agora (tela cheia ou apresentação), então o aviso não apareceu."
+								? `O ${SYSTEM} pediu silêncio agora (tela cheia ou apresentação), então o aviso não apareceu.`
 								: "Mostra um aviso de exemplo no canto da tela, com o som, se ele estiver ligado."}
 						</span>
 					</span>

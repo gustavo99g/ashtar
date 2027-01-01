@@ -8,6 +8,7 @@ use super::run_blocking;
 use crate::activity::catalog::{DetectableGame, ManualGame};
 use crate::activity::{Activity, GameView, SettingsView, WindowGame};
 use crate::error::AppError;
+use crate::media::sources::CaptureSource;
 
 type Shared<'a> = State<'a, Arc<Activity>>;
 
@@ -84,6 +85,13 @@ pub async fn activity_windows(
 ) -> Result<Vec<WindowGame>, AppError> {
     let activity = Arc::clone(&activity);
     run_blocking(move || Ok(activity.windows(&ids))).await
+}
+
+/// Os programas abertos, no Linux, no lugar das janelas (o Wayland não as mostra): o id de cada um
+/// é o processo, e vale no `activity_windows` e no `add_game`.
+#[tauri::command]
+pub async fn activity_programs() -> Result<Vec<CaptureSource>, AppError> {
+    run_blocking(|| Ok(crate::activity::programs())).await
 }
 
 /// O `ETag` da cópia da lista de jogos, para o app pedir a lista nova com `If-None-Match`.

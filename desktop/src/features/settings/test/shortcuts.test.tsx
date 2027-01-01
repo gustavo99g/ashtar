@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { RecordedShortcut } from "@/lib/tauri/commands";
+import type { RecordedShortcut, ShortcutsStatus } from "@/lib/tauri/commands";
 import { ShortcutsSettings } from "../components/ShortcutsSettings";
 import {
 	DEFAULT_SHORTCUTS,
@@ -16,7 +16,11 @@ const recordShortcuts = vi.fn<(recording: boolean) => Promise<void>>(
 	async () => {},
 );
 
+let status: ShortcutsStatus = { backend: "direct", accepted: null };
+
 vi.mock("@/lib/tauri/commands", () => ({
+	shortcutsStatus: async () => status,
+	onShortcutsStatus: async () => () => {},
 	recordShortcuts: (recording: boolean) => recordShortcuts(recording),
 	onShortcutRecorded: async (callback: (shortcut: RecordedShortcut) => void) => {
 		recorded = callback;
@@ -40,6 +44,7 @@ beforeEach(() => {
 	useShortcuts.setState(DEFAULT_SHORTCUTS);
 	recorded = null;
 	recordShortcuts.mockClear();
+	status = { backend: "direct", accepted: null };
 });
 
 describe("as combinações", () => {
@@ -72,6 +77,17 @@ describe("as combinações", () => {
 });
 
 describe("Configurações › Atalhos", () => {
+	it("no Linux, diz o que o compositor não aceitou", async () => {
+		status = {
+			backend: "portal",
+			accepted: ["mute", "answer", "decline", "screenshot", "clip", "overlay"],
+		};
+		render(<ShortcutsSettings />);
+		expect(await screen.findByText(/usermod -aG input/)).toBeVisible();
+		// O Desativar áudio e os quatro sons; o pressionar para falar não tem atalho.
+		expect(screen.getAllByText(/o compositor não aceitou/)).toHaveLength(5);
+	});
+
 	it("mostra os padrões, e o pressionar para falar sem atalho", () => {
 		render(<ShortcutsSettings />);
 		expect(screen.getByLabelText("Ctrl+Shift+M")).toBeInTheDocument();

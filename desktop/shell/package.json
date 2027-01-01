@@ -1,0 +1,5 @@
+{
+	"name": "ashtar-shell",
+	"private": true,
+	"main": "main.cjs"
+}

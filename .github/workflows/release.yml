@@ -136,6 +136,46 @@ jobs:
       - name: Aponta o canal beta para esta versão
         run: bash .github/scripts/apontar-beta.sh
 
+  # O pacote do Linux (ADR 0042), no mesmo release. Vem depois do beta do Windows e falha sozinho:
+  # uma nova execução só refaz o que faltou.
+  arch:
+    name: Pacote do Arch
+    needs: [versao, beta]
+    if: >-
+      !cancelled() && github.ref != 'refs/heads/main' &&
+      (needs.beta.result == 'success' || needs.versao.outputs.publicada == 'true')
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.versao.outputs.version }}
+      GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+    steps:
+      - name: Git e o cliente do GitHub
+        run: pacman -Syu --noconfirm --needed git github-cli
+
+      - name: Confere se o pacote já está no release
+        id: pacote
+        run: |
+          assets=$(gh release view "v$VERSION" --repo "$RELEASES_REPO" --json assets --jq '.assets[].name')
+          if grep -q "^ashtar-$VERSION-.*\.pkg\.tar\.zst$" <<< "$assets"; then
+            echo "falta=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "falta=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.pacote.outputs.falta == 'true'
+
+      - uses: ./.github/actions/arch-package
+        if: steps.pacote.outputs.falta == 'true'
+        with:
+          api-url: ${{ vars.VITE_API_URL }}
+
+      - name: Publica junto do instalador
+        if: steps.pacote.outputs.falta == 'true'
+        run: gh release upload "v$VERSION" packaging/arch/*.pkg.tar.zst --repo "$RELEASES_REPO"
+
   estavel:
     name: Promove para o estável
     needs: versao

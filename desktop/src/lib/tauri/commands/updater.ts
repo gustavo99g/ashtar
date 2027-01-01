@@ -59,6 +59,8 @@ export type UpdateCheck =
 	| { status: "ready"; version: string }
 	| { status: "offline" }
 	| { status: "failed"; message: string }
+	/** No Linux, quem atualiza é o pacote do sistema. */
+	| { status: "package"; version: string | null; command: string | null }
 	| { status: "disabled" };
 
 /**

@@ -7,6 +7,7 @@
  * `/api/me` (ADR 0013). Com uma versão já baixada, "Procurar atualização" vira Reiniciar, que
  * pede a mesma confirmação do aviso no canto durante uma chamada.
  */
+import { isLinux, SYSTEM_NAME as SYSTEM } from "@/lib/platform";
 import {
 	CrownIcon,
 	DownloadIcon,
@@ -45,9 +46,12 @@ import { useInCall } from "@/features/voice";
  * Onde o Rust grava os logs (`app_log_dir`: a pasta local do Windows com o identificador do
  * `tauri.conf.json`). O `pnpm app:dev` usa o identificador do `tauri.dev.conf.json`.
  */
-const LOG_DIR = import.meta.env.DEV
-	? "%LOCALAPPDATA%\\com.gustavo99g.ashtar.dev\\logs"
-	: "%LOCALAPPDATA%\\com.gustavo99g.ashtar\\logs";
+const APP_ID = import.meta.env.DEV
+	? "com.gustavo99g.ashtar.dev"
+	: "com.gustavo99g.ashtar";
+const LOG_DIR = isLinux()
+	? `~/.local/share/${APP_ID}/logs`
+	: `%LOCALAPPDATA%\\${APP_ID}\\logs`;
 
 /** O "Procurar atualização" antes do primeiro clique, enquanto procura e o que voltou. */
 type CheckState = { status: "idle" } | { status: "checking" } | UpdateCheck;
@@ -101,10 +105,29 @@ function CheckStatus({
 		);
 	}
 
+	if (check.status === "package" && check.command) {
+		return (
+			<span role="status" className="flex flex-col gap-1.5 text-[13px]">
+				<span className="leading-tight text-info-text">
+					Saiu a versão {check.version}. Para instalar, rode no terminal e abra o
+					Ashtar de novo:
+				</span>
+				<code className="rounded-sm bg-rail px-1.5 py-1 font-mono text-[11px] break-all text-secondary-foreground select-all">
+					{check.command}
+				</code>
+			</span>
+		);
+	}
+
 	const [text, color] = (() => {
 		switch (check.status) {
 			case "idle":
 			case "ready":
+				if (isLinux())
+					return [
+						"No Linux, o Ashtar não se atualiza sozinho. Procure aqui de vez em quando.",
+						"text-muted-foreground",
+					];
 				return ["Você está na versão mais recente.", "text-success-text"];
 			case "checking":
 				return ["Procurando atualização…", "text-muted-foreground"];
@@ -120,6 +143,8 @@ function CheckStatus({
 					`Não deu para atualizar. ${check.message}`,
 					"text-destructive-text",
 				];
+			case "package":
+				return ["Nenhuma versão nova. Você está em dia.", "text-success-text"];
 			case "disabled":
 				return [
 					"No desenvolvimento, o app não se atualiza.",
@@ -172,7 +197,7 @@ function StartWithWindows() {
 					id={labelId}
 					className="text-sm leading-tight font-semibold text-foreground"
 				>
-					Iniciar com o Windows
+					Iniciar com o {SYSTEM}
 				</span>
 				<span className="text-xs leading-normal text-muted-foreground">
 					O Ashtar abre junto com o computador, direto na bandeja, e já recebe
@@ -180,7 +205,7 @@ function StartWithWindows() {
 				</span>
 				{failed && (
 					<span role="alert" className="text-xs text-destructive-text">
-						Não deu para mudar a inicialização do Windows. Tente de novo.
+						Não deu para mudar a inicialização do {SYSTEM}. Tente de novo.
 					</span>
 				)}
 			</span>
@@ -412,8 +437,8 @@ export function AppSettings() {
 						</code>
 						{logsFailed && (
 							<span role="alert" className="text-xs text-destructive-text">
-								Não deu para abrir a pasta. Abra o caminho acima no Explorador
-								de Arquivos.
+								Não deu para abrir a pasta. Abra o caminho acima no{" "}
+								{isLinux() ? "gerenciador de arquivos" : "Explorador de Arquivos"}.
 							</span>
 						)}
 					</span>

@@ -33,10 +33,22 @@ pub struct UpdateFailedPayload {
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum UpdateCheck {
     UpToDate,
-    Ready { version: String },
+    Ready {
+        version: String,
+    },
     Offline,
-    Failed { message: String },
+    Failed {
+        message: String,
+    },
     Disabled,
+    /// No Linux, quem atualiza é o pacote do sistema.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    Package {
+        /// A versão nova do canal, se houver.
+        version: Option<String>,
+        /// O comando que a instala.
+        command: Option<String>,
+    },
 }
 
 impl From<CheckOutcome> for UpdateCheck {
@@ -104,6 +116,20 @@ pub async fn check_for_update_now(app: AppHandle) -> Result<UpdateCheck, AppErro
     if cfg!(debug_assertions) {
         return Ok(UpdateCheck::Disabled);
     }
+    #[cfg(target_os = "linux")]
+    {
+        Ok(match app.state::<AutoUpdate>().newer_package(&app).await {
+            Ok(version) => UpdateCheck::Package {
+                command: version.as_deref().map(updater::package_command),
+                version,
+            },
+            Err(error) => {
+                warn!(%error, "não foi possível procurar uma versão nova");
+                UpdateCheck::Offline
+            }
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
     Ok(app.state::<AutoUpdate>().check(&app).await.into())
 }
 

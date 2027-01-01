@@ -1,3 +1,4 @@
+import { isLinux } from "@/lib/platform";
 import { AppWindowIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import {
 	type CaptureSource,
+	activityPrograms,
 	activityWindows,
 	addGame,
 	listCaptureSources,
@@ -87,7 +89,9 @@ export function AddGameDialog({
 		setName("");
 		setFailure(null);
 		void (async () => {
-			const sources = await listCaptureSources();
+			const sources = await (isLinux()
+				? activityPrograms()
+				: listCaptureSources());
 			const ids = sources.flatMap((source) =>
 				source.source.kind === "window" ? [source.source.id] : [],
 			);
@@ -122,23 +126,23 @@ export function AddGameDialog({
 			<DialogContent className="max-w-[520px]">
 				<DialogTitle>Adicionar jogo</DialogTitle>
 				<DialogDescription>
-					Abra o jogo e escolha a janela dele. O Ashtar guarda o programa e passa
+					Abra o jogo e escolha {isLinux() ? "o programa" : "a janela"} dele. O Ashtar guarda o programa e passa
 					a reconhecer o jogo sempre que ele abrir.
 				</DialogDescription>
 				<div className="flex max-h-72 flex-col gap-1 overflow-y-auto rounded-lg border border-border bg-card p-1.5">
 					{loaded.status === "loading" && (
 						<span className="px-2 py-4 text-[13px] text-muted-foreground">
-							Procurando janelas...
+							{isLinux() ? "Procurando programas..." : "Procurando janelas..."}
 						</span>
 					)}
 					{loaded.status === "error" && (
 						<span className="px-2 py-4 text-[13px] text-muted-foreground">
-							Não deu para listar as janelas.
+							Não deu para listar {isLinux() ? "os programas" : "as janelas"}.
 						</span>
 					)}
 					{loaded.status === "ready" && loaded.choices.length === 0 && (
 						<span className="px-2 py-4 text-[13px] text-muted-foreground">
-							Nenhuma janela aberta.
+							{isLinux() ? "Nenhum programa aberto." : "Nenhuma janela aberta."}
 						</span>
 					)}
 					{loaded.status === "ready" &&

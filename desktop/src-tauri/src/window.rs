@@ -81,6 +81,10 @@ fn fit(
 /// passou ao Windows a permissão de trazer esta janela para a frente; sem ela, o Windows só
 /// piscaria o ícone na barra de tarefas.
 pub fn bring_to_front(app: &AppHandle) {
+    #[cfg(target_os = "linux")]
+    if crate::shell::bring_to_front(app) {
+        return;
+    }
     let Some(window) = app.get_webview_window("main") else {
         tracing::warn!("pediram a janela, mas ela não existe");
         return;

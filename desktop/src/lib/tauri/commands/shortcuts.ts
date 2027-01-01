@@ -38,6 +38,28 @@ export async function setShortcuts(bindings: ShortcutBinding[]): Promise<void> {
 	await call<void>("shortcuts_set", { bindings });
 }
 
+/** Quem entrega os atalhos com outra janela em foco (`shortcuts/mod.rs`). */
+export interface ShortcutsStatus {
+	/** `portal`: o compositor do Linux, que não aceita botão do mouse nem tecla comum sozinha. */
+	backend: "direct" | "portal";
+	/** Com o portal: os atalhos aceitos, ou `null` enquanto ele não respondeu. */
+	accepted: string[] | null;
+}
+
+export async function shortcutsStatus(): Promise<ShortcutsStatus> {
+	if (!isTauri()) return { backend: "direct", accepted: null };
+	return call<ShortcutsStatus>("shortcuts_status");
+}
+
+export function onShortcutsStatus(
+	callback: (status: ShortcutsStatus) => void,
+): Promise<UnlistenFn> {
+	if (!isTauri()) return Promise.resolve(() => {});
+	return listen<ShortcutsStatus>("shortcuts-status", (event) =>
+		callback(event.payload),
+	);
+}
+
 /** Gravando, nenhum atalho dispara e cada combinação apertada chega por [`onShortcutRecorded`]. */
 export async function recordShortcuts(recording: boolean): Promise<void> {
 	if (!isTauri()) return;
