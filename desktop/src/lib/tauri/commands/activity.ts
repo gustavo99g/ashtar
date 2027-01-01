@@ -77,6 +77,15 @@ export function onActivityChanged(
 	);
 }
 
+/** O driver da NVIDIA foi ajustado para o jogo `name` (ADR 0043). */
+export function onCursorFixed(
+	callback: (name: string) => void,
+): Promise<UnlistenFn> {
+	return listen<string>("activity:cursor-fixed", (event) =>
+		callback(event.payload),
+	);
+}
+
 export function activitySettings() {
 	return call<ActivitySettingsView>("activity_settings");
 }

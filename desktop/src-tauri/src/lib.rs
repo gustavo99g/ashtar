@@ -24,6 +24,7 @@ mod log_bundle;
 pub mod logging;
 mod media;
 mod notifications;
+mod nvidia;
 mod overlay;
 mod permissions;
 mod power;

@@ -1,5 +1,9 @@
 # O que há de novo no Ashtar
 
+## 1.1.1
+
+- Com placa NVIDIA, o cursor não deve mais sumir para quem transmite um jogo em OpenGL em tela cheia, como o Brotato. O Ashtar ajusta sozinho a configuração da NVIDIA só daquele jogo, e avisa. Vale a partir da próxima vez que o jogo abrir.
+
 ## 1.1.0
 
 - Clipes: assistindo uma transmissão em foco, aperte Clipar e os últimos 2 minutos dela abrem no editor de clipes. Arraste as alças douradas para escolher o trecho exato, dê um título se quiser e publique: o clipe vai para o novo canal #clipes, com o seu nome e o de quem transmitia.

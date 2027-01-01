@@ -3,12 +3,15 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ActivitySettingsView, CaptureSource } from "@/lib/tauri/commands";
+import { toast } from "@/components/ui/toast";
 import {
 	activitySettings,
+	onCursorFixed,
 	removeGame,
 	setActivityEnabled,
 	setGameHidden,
 } from "@/lib/tauri/commands";
+import { ActivitySync } from "../components/ActivitySync";
 import { ActivitySettings } from "../components/ActivitySettings";
 import { windowChoices } from "../components/AddGameDialog";
 import { lastSeenLabel, playTime } from "../model/playTime";
@@ -19,6 +22,13 @@ vi.mock("@/lib/tauri/commands", async (importOriginal) => ({
 	setActivityEnabled: vi.fn(async () => {}),
 	setGameHidden: vi.fn(async () => {}),
 	removeGame: vi.fn(async () => {}),
+	activityState: vi.fn(async () => null),
+	onActivityChanged: vi.fn(async () => () => {}),
+	onCursorFixed: vi.fn(async () => () => {}),
+}));
+
+vi.mock("@/features/identity", () => ({
+	useSession: () => ({ status: "offline" }),
 }));
 
 const SETTINGS: ActivitySettingsView = {
@@ -123,7 +133,9 @@ describe("Configurações › Atividade", () => {
 		expect(screen.getByText("Novo")).toBeInTheDocument();
 		expect(screen.getByText("Adicionado, ainda não abriu")).toBeInTheDocument();
 		// Só os adicionados têm o X.
-		expect(screen.getByRole("button", { name: "Tirar Meu jogo" })).toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: "Tirar Meu jogo" }),
+		).toBeInTheDocument();
 		expect(
 			screen.queryByRole("button", { name: "Tirar Hades" }),
 		).not.toBeInTheDocument();
@@ -135,7 +147,9 @@ describe("Configurações › Atividade", () => {
 			await screen.findByRole("switch", { name: "Mostrar Hades" }),
 		);
 		expect(setGameHidden).toHaveBeenCalledWith("hades", true);
-		await userEvent.click(screen.getByRole("switch", { name: "Mostrar Meu jogo" }));
+		await userEvent.click(
+			screen.getByRole("switch", { name: "Mostrar Meu jogo" }),
+		);
 		expect(setGameHidden).toHaveBeenCalledWith("meu", false);
 	});
 
@@ -153,5 +167,20 @@ describe("Configurações › Atividade", () => {
 			await screen.findByRole("button", { name: "Tirar Novo" }),
 		);
 		expect(removeGame).toHaveBeenCalledWith(String.raw`E:\Novo\novo.exe`);
+	});
+});
+
+describe("cursor na tela cheia com NVIDIA", () => {
+	it("avisa que o jogo foi ajustado e quando passa a valer", () => {
+		const add = vi.spyOn(toast, "add").mockReturnValue("id");
+		render(<ActivitySync />);
+		vi.mocked(onCursorFixed).mock.calls[0]?.[0]("Brotato");
+		expect(add).toHaveBeenCalledWith(
+			expect.objectContaining({
+				title: "Brotato: o cursor não some mais ao transmitir",
+				description: expect.stringContaining("próxima vez"),
+			}),
+		);
+		add.mockRestore();
 	});
 });
