@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { VoiceConnectionState } from "@/features/voice";
+import * as platform from "@/lib/platform";
 import {
 	installUpdate,
 	onUpdateFailed,
@@ -45,6 +46,20 @@ beforeEach(() => {
 });
 
 describe("UpdateNotice", () => {
+	it("no Linux, o botão é Atualizar e o aviso fala da senha", () => {
+		const linux = vi.spyOn(platform, "isLinux").mockReturnValue(true);
+		render(<UpdateNotice />);
+		emitReady("1.2.3");
+		expect(
+			screen.getByText("Versão 1.2.3. O sistema pede a senha do computador."),
+		).toBeInTheDocument();
+
+		fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+		expect(installUpdate).toHaveBeenCalledTimes(1);
+		expect(screen.getByText("Atualizando…")).toBeInTheDocument();
+		linux.mockRestore();
+	});
+
 	it("sem nada baixado, não aparece", () => {
 		render(<UpdateNotice />);
 		expect(screen.queryByRole("status")).not.toBeInTheDocument();

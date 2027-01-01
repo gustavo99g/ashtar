@@ -111,6 +111,8 @@ gstreamer = "0.25"
 gstreamer-app = { version = "0.25", features = ["v1_20"] }
 gstreamer-video = "0.25"
 wl-clipboard-rs = "0.9"
+# A assinatura do pacote, com a mesma chave do updater do Windows.
+minisign-verify = "0.3"
 # O overlay e os avisos por cima de tudo, e o que se pergunta ao compositor.
 gtk = "0.18"
 gtk-layer-shell = { version = "0.8", features = ["v0_6"] }

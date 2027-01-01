@@ -16,7 +16,8 @@ export type AppErrorKind =
 	| "Publish"
 	| "Internal"
 	| "Unsupported"
-	| "Update";
+	| "Update"
+	| "UpdateInstall";
 
 export interface AppError {
 	kind: AppErrorKind;
@@ -30,7 +31,7 @@ export interface AppError {
  * O texto de cada tipo de erro dos comandos (v0.9): o Rust manda o detalhe técnico ("falha na
  * captura de vídeo: DXGI_ERROR_..."), que a pessoa não entende; ele fica no `detail` e no log.
  */
-const FRIENDLY: Record<AppErrorKind, string> = {
+const FRIENDLY: Record<AppErrorKind, string | null> = {
 	SourceNotFound: "Essa janela ou tela não existe mais. Escolha outra.",
 	AlreadySharing: "Você já está transmitindo.",
 	VideoCapture:
@@ -41,12 +42,14 @@ const FRIENDLY: Record<AppErrorKind, string> = {
 		"Algo deu errado no app. Tente de novo; se continuar, use Enviar logs em Configurações › Aplicativo.",
 	Unsupported: "Isso não funciona neste computador.",
 	Update: "Tente de novo mais tarde.",
+	// Já vem escrito para a pessoa.
+	UpdateInstall: null,
 };
 
 /** Troca a mensagem técnica de um erro de comando pela da pessoa, guardando o detalhe. */
 function friendly(error: AppError): AppError {
 	const message = FRIENDLY[error.kind];
-	if (message === undefined) return error;
+	if (message == null) return error;
 	console.error(`Comando falhou (${error.kind}):`, error.message);
 	return { kind: error.kind, message, detail: error.message };
 }

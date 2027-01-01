@@ -33,22 +33,10 @@ pub struct UpdateFailedPayload {
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum UpdateCheck {
     UpToDate,
-    Ready {
-        version: String,
-    },
+    Ready { version: String },
     Offline,
-    Failed {
-        message: String,
-    },
+    Failed { message: String },
     Disabled,
-    /// No Linux, quem atualiza é o pacote do sistema.
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    Package {
-        /// A versão nova do canal, se houver.
-        version: Option<String>,
-        /// O comando que a instala.
-        command: Option<String>,
-    },
 }
 
 impl From<CheckOutcome> for UpdateCheck {
@@ -93,9 +81,16 @@ pub async fn pending_update(app: AppHandle) -> Result<Option<String>, AppError> 
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<(), AppError> {
     run_blocking(move || match app.state::<AutoUpdate>().install_now() {
+        #[cfg(not(target_os = "linux"))]
         Ok(true) => Ok(()),
+        // O `pacman` já trocou o app; quem reabre é ele mesmo.
+        #[cfg(target_os = "linux")]
+        Ok(true) => app.restart(),
         Ok(false) => Err(AppError::Update("nenhuma atualização pronta".into())),
+        #[cfg(not(target_os = "linux"))]
         Err(error) => Err(AppError::Update(error.to_string())),
+        #[cfg(target_os = "linux")]
+        Err(message) => Err(AppError::UpdateInstall(message)),
     })
     .await
 }
@@ -113,24 +108,23 @@ pub async fn check_for_update(app: AppHandle) -> Result<(), AppError> {
 /// verificação qualquer.
 #[tauri::command]
 pub async fn check_for_update_now(app: AppHandle) -> Result<UpdateCheck, AppError> {
-    if cfg!(debug_assertions) {
+    if !updater::self_updates() {
         return Ok(UpdateCheck::Disabled);
     }
-    #[cfg(target_os = "linux")]
-    {
-        Ok(match app.state::<AutoUpdate>().newer_package(&app).await {
-            Ok(version) => UpdateCheck::Package {
-                command: version.as_deref().map(updater::package_command),
-                version,
-            },
-            Err(error) => {
-                warn!(%error, "não foi possível procurar uma versão nova");
-                UpdateCheck::Offline
-            }
-        })
-    }
-    #[cfg(not(target_os = "linux"))]
     Ok(app.state::<AutoUpdate>().check(&app).await.into())
+}
+
+/// O comando que instala pelo terminal a versão já baixada, para quem não tem a janela da senha.
+/// Só no Linux; `None` também sem versão baixada.
+#[tauri::command]
+pub async fn update_command(app: AppHandle) -> Result<Option<String>, AppError> {
+    #[cfg(target_os = "linux")]
+    return Ok(app.state::<AutoUpdate>().install_command());
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        Ok(None)
+    }
 }
 
 /// Passa ao updater o canal de atualização que a API mandou (`update_channel`

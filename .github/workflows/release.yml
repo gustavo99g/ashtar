@@ -158,7 +158,9 @@ jobs:
         id: pacote
         run: |
           assets=$(gh release view "v$VERSION" --repo "$RELEASES_REPO" --json assets --jq '.assets[].name')
-          if grep -q "^ashtar-$VERSION-.*\.pkg\.tar\.zst$" <<< "$assets"; then
+          # A assinatura sobe junto: sem ela, o app não instala o pacote.
+          if grep -q "^ashtar-$VERSION-.*\.pkg\.tar\.zst$" <<< "$assets" &&
+            grep -q "^ashtar-$VERSION-.*\.pkg\.tar\.zst\.minisig$" <<< "$assets"; then
             echo "falta=false" >> "$GITHUB_OUTPUT"
           else
             echo "falta=true" >> "$GITHUB_OUTPUT"
@@ -172,9 +174,23 @@ jobs:
         with:
           api-url: ${{ vars.VITE_API_URL }}
 
+      # Com a chave do updater do Windows; quem confere é o app, antes de instalar (ADR 0044). Não
+      # fica com o nome `.sig`, que para o pacman é uma assinatura GPG.
+      - name: Assina o pacote
+        if: steps.pacote.outputs.falta == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          pacote="packaging/arch/ashtar-$VERSION-1-x86_64.pkg.tar.zst"
+          desktop/node_modules/.bin/tauri signer sign --app-version "$VERSION" "$pacote"
+          mv "$pacote.sig" "$pacote.minisig"
+
       - name: Publica junto do instalador
         if: steps.pacote.outputs.falta == 'true'
-        run: gh release upload "v$VERSION" packaging/arch/*.pkg.tar.zst --repo "$RELEASES_REPO"
+        run: |
+          gh release upload "v$VERSION" packaging/arch/*.pkg.tar.zst packaging/arch/*.minisig \
+            --clobber --repo "$RELEASES_REPO"
 
   estavel:
     name: Promove para o estável

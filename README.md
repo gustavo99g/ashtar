@@ -129,8 +129,12 @@ pnpm app:dev
 <a id="no-linux"></a>**No Linux**, o alvo é o Arch com Wayland (ADR 0042). O pacote pronto sai em cada versão:
 
 ```bash
-sudo pacman -U https://github.com/gustavo99g/ashtar-releases/releases/download/vVERSÃO/ashtar-VERSÃO-1-x86_64.pkg.tar.zst
+curl -fLO https://github.com/gustavo99g/ashtar-releases/releases/download/vVERSÃO/ashtar-VERSÃO-1-x86_64.pkg.tar.zst
+sudo pacman -U ashtar-VERSÃO-1-x86_64.pkg.tar.zst
 ```
+
+Baixe antes de instalar: com o endereço direto, o `pacman` exige uma assinatura GPG, que o pacote não tem. Depois da
+primeira vez, o app baixa as versões novas sozinho e instala pelo botão Atualizar, com a senha do computador (ADR 0044).
 
 Para rodar pelo código, instale antes:
 

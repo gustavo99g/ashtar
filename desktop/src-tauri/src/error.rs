@@ -24,6 +24,10 @@ pub enum AppError {
     Internal(String),
     #[error("falha na atualização: {0}")]
     Update(String),
+    /// O pacote do Linux não foi instalado. O texto é o que a pessoa lê.
+    #[error("{0}")]
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    UpdateInstall(String),
     #[error("recurso não suportado nesta plataforma: {0}")]
     // Só é construída fora do Windows (`media/platform/unsupported.rs`).
     #[cfg_attr(windows, allow(dead_code))]
@@ -41,6 +45,7 @@ impl AppError {
             Self::Internal(_) => "Internal",
             Self::Unsupported(_) => "Unsupported",
             Self::Update(_) => "Update",
+            Self::UpdateInstall(_) => "UpdateInstall",
         }
     }
 }
