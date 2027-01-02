@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- O que a janela da senha diz quando o Ashtar instala uma versão nova (ADR 0044). Vale só para
+     este programa com este argumento: os dois estão em `updater/package.rs`. -->
+<policyconfig>
+  <action id="com.gustavo99g.ashtar.install-package">
+    <description>Install an Ashtar update</description>
+    <description xml:lang="pt_BR">Instalar uma atualização do Ashtar</description>
+    <message>Authentication is required to install the new version of Ashtar</message>
+    <message xml:lang="pt_BR">O Ashtar precisa da sua senha para instalar a versão nova</message>
+    <icon_name>ashtar</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/ashtar</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">--install-package</annotate>
+  </action>
+</policyconfig>

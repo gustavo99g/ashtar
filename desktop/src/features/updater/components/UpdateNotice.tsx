@@ -6,6 +6,9 @@
  * Fica uma vez no `App`, montado o tempo todo: além de desenhar o aviso, escuta os eventos do Rust
  * e leva a ele o canal da API. Sem o clique, a versão é instalada ao fechar o app (no Rust). A
  * falha de rede ao procurar fica só no log, sem aviso.
+ *
+ * No Linux, instalar pede a senha do computador (ADR 0044): o botão é Atualizar, e fechar o app não
+ * instala nada.
  */
 import {
 	CircleAlertIcon,
@@ -22,6 +25,7 @@ import {
 	onUpdateReady,
 	pendingUpdate,
 } from "@/lib/tauri/commands";
+import { isLinux } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import {
 	confirmRestart,
@@ -126,14 +130,16 @@ export function UpdateNotice() {
 						<DownloadIcon />
 					</NoticeIcon>
 					<NoticeText title="Atualização pronta">
-						Versão {version}. Ou feche o app: ela é instalada ao sair.
+						{isLinux()
+							? `Versão ${version}. O sistema pede a senha do computador.`
+							: `Versão ${version}. Ou feche o app: ela é instalada ao sair.`}
 					</NoticeText>
 					<Button
 						size="sm"
 						className={actionClass}
 						onClick={() => restartToUpdate(inCall)}
 					>
-						Reiniciar
+						{isLinux() ? "Atualizar" : "Reiniciar"}
 					</Button>
 				</>
 			)}
@@ -163,8 +169,10 @@ export function UpdateNotice() {
 					<NoticeIcon className="bg-info-subtle text-info-text">
 						<LoaderCircleIcon className="motion-safe:animate-spin" />
 					</NoticeIcon>
-					<NoticeText title="Reiniciando…">
-						O Ashtar volta sozinho em alguns segundos.
+					<NoticeText title={isLinux() ? "Atualizando…" : "Reiniciando…"}>
+						{isLinux()
+							? "Digite a senha do computador na janela do sistema. O Ashtar reabre sozinho."
+							: "O Ashtar volta sozinho em alguns segundos."}
 					</NoticeText>
 				</>
 			)}
@@ -174,7 +182,8 @@ export function UpdateNotice() {
 						<CircleAlertIcon />
 					</NoticeIcon>
 					<NoticeText title="Não deu para atualizar">
-						{notice.message}
+						{/* No Linux, o recado pode trazer o comando para o terminal. */}
+						<span className="break-words select-text">{notice.message}</span>
 					</NoticeText>
 					<Button
 						size="icon-sm"

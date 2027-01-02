@@ -19,9 +19,17 @@ export function pendingUpdate() {
 	return call<string | null>("pending_update");
 }
 
-/** Instala a versão baixada e reinicia o app. Se der certo, não resolve: o app fecha. */
+/**
+ * Instala a versão baixada e reinicia o app. Se der certo, não resolve: o app fecha. No Linux, o
+ * sistema pede a senha do computador antes; o erro `UpdateInstall` traz o recado para a pessoa.
+ */
 export function installUpdate() {
 	return call<void>("install_update");
+}
+
+/** O comando que instala a versão baixada pelo terminal. Só no Linux; `null` nos outros casos. */
+export function updateCommand() {
+	return call<string | null>("update_command");
 }
 
 /** Pede uma verificação agora. O resultado chega por `onUpdateReady`/`onUpdateFailed`. */
@@ -59,8 +67,6 @@ export type UpdateCheck =
 	| { status: "ready"; version: string }
 	| { status: "offline" }
 	| { status: "failed"; message: string }
-	/** No Linux, quem atualiza é o pacote do sistema. */
-	| { status: "package"; version: string | null; command: string | null }
 	| { status: "disabled" };
 
 /**

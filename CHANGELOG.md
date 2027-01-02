@@ -1,5 +1,10 @@
 # O que há de novo no Ashtar
 
+## 1.2.2
+
+- No Linux, o Ashtar agora procura e baixa as versões novas sozinho. Quando uma fica pronta, clique em Atualizar e digite a senha do computador: ele instala e reabre.
+- No Linux, o comando que o app mostrava para instalar uma versão nova não funcionava. Agora ele aparece só como alternativa ao botão, e funciona.
+
 ## 1.2.1
 
 - Com placa NVIDIA, o cursor não deve mais sumir para quem transmite um jogo em OpenGL em tela cheia, como o Brotato. O Ashtar ajusta sozinho a configuração da NVIDIA só daquele jogo, e avisa. Vale a partir da próxima vez que o jogo abrir.

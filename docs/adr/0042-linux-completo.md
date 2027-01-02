@@ -45,8 +45,8 @@ a fonte. Em outro compositor, ou num Flatpak, vai o som de tudo, com um aviso, e
 **Os jogos** são reconhecidos pelo `/proc`. Num jogo do Wine ou do Proton, o `.exe` da linha de comando vira o caminho de
 verdade, e valem as mesmas fontes do Windows, mais o Heroic.
 
-**O pacote é o do Arch** (`packaging/arch/`), publicado no mesmo release do Windows. O app não se atualiza sozinho no
-Linux: ele avisa que há versão nova e mostra o comando do `pacman`, porque instalar precisa da senha do administrador.
+**O pacote é o do Arch** (`packaging/arch/`), publicado no mesmo release do Windows. A atualização
+está na ADR 0044.
 
 **A chave do computador é a mesma do Windows** (ADR 0013), calculada do UUID e do serial da placa, para quem tem os dois
 sistemas no mesmo PC usar uma conta só. O Linux só mostra essa tabela ao root: o pacote instala uma regra do
@@ -55,7 +55,6 @@ sistemas no mesmo PC usar uma conta só. O Linux só mostra essa tabela ao root:
 ## Consequências
 
 - Com a regra do pacote, qualquer programa do computador lê o serial da placa, como já é no Windows.
-
 - O app depende do pacote `electron` da distribuição. Uma versão nova dele pode trazer um defeito que o Windows não tem.
 - Compilar exige o clang 21 ou mais novo (o libwebrtc da LiveKit). Por isso o CI do Linux roda num contêiner do Arch, e
   não mais no Ubuntu; o `.deb` e o AppImage da 0041 saíram.

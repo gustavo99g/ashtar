@@ -6,6 +6,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    // A instalação da atualização, chamada pelo próprio app como root.
+    #[cfg(target_os = "linux")]
+    if let Some(code) = desktop_lib::run_installer(std::env::args_os()) {
+        std::process::exit(code);
+    }
+
     let log_file = desktop_lib::logging::init();
 
     desktop_lib::run(log_file);

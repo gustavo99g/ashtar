@@ -14,14 +14,23 @@
 //! Não conhece nomes de evento do Tauri: avisa por `on_event` (os nomes e o
 //! formato ficam em `commands/updater.rs`). Falha de rede é só log; falha de
 //! assinatura ou de instalação vira [`UpdateEvent::Failed`].
+//!
+//! No Linux, o que se baixa é o pacote do Arch, e instalar pede a senha do
+//! computador: por isso nada é instalado ao fechar (`package.rs`, ADR 0044).
 
 mod channel;
+#[cfg(target_os = "linux")]
+pub mod package;
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager, Url};
-use tauri_plugin_updater::{Error, Update, UpdaterExt};
+#[cfg(not(target_os = "linux"))]
+use tauri::Url;
+use tauri::{AppHandle, Manager};
+use tauri_plugin_updater::Error;
+#[cfg(not(target_os = "linux"))]
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 pub use channel::Channel;
 
@@ -30,9 +39,14 @@ const STABLE_ENDPOINT: &str =
 const BETA_ENDPOINT: &str =
     "https://github.com/gustavo99g/ashtar-releases/releases/download/beta/latest.json";
 
-/// Se o app se atualiza sozinho: não no desenvolvimento, nem no Linux, onde quem atualiza é o pacote
-/// do sistema (ADR 0042).
-const SELF_UPDATES: bool = cfg!(all(windows, not(debug_assertions)));
+/// Se o app se atualiza: não no desenvolvimento, nem no Linux fora do pacote do sistema.
+pub fn self_updates() -> bool {
+    #[cfg(target_os = "linux")]
+    if !package::installed() {
+        return false;
+    }
+    !cfg!(debug_assertions)
+}
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(3 * 60 * 60);
 
@@ -68,10 +82,22 @@ pub enum CheckOutcome {
 }
 
 /// Uma versão baixada e com a assinatura conferida.
+#[cfg(not(target_os = "linux"))]
 struct ReadyUpdate {
     update: Update,
     bytes: Vec<u8>,
 }
+
+#[cfg(not(target_os = "linux"))]
+impl ReadyUpdate {
+    fn version(&self) -> &str {
+        &self.update.version
+    }
+}
+
+#[cfg(target_os = "linux")]
+use package::ReadyPackage as ReadyUpdate;
+
 /// Estado da atualização, gerenciado pelo Tauri (`app.manage`).
 pub struct AutoUpdate {
     on_event: Box<dyn Fn(UpdateEvent) + Send + Sync>,
@@ -137,9 +163,7 @@ impl AutoUpdate {
     }
     /// A versão já baixada, se houver.
     pub fn pending_version(&self) -> Option<String> {
-        self.lock()
-            .as_ref()
-            .map(|ready| ready.update.version.clone())
+        self.lock().as_ref().map(|ready| ready.version().to_owned())
     }
     /// Verifica, baixa e avisa. Se outra verificação estiver rodando, espera
     /// ela terminar e verifica de novo (uma versão que ela já baixou não é
@@ -173,6 +197,15 @@ impl AutoUpdate {
             }
         }
     }
+
+    fn lock(&self) -> MutexGuard<'_, Option<ReadyUpdate>> {
+        self.ready.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// O instalador do Windows. O do Linux fica em `package.rs`.
+#[cfg(not(target_os = "linux"))]
+impl AutoUpdate {
     /// Devolve a versão baixada agora, ou `None` se não havia nada novo.
     async fn check_and_download(&self, app: &AppHandle) -> Result<Option<String>, Error> {
         let channel = self.current_channel();
@@ -242,54 +275,6 @@ impl AutoUpdate {
             tracing::error!(%error, "não foi possível instalar a atualização ao fechar");
         }
     }
-    fn lock(&self) -> MutexGuard<'_, Option<ReadyUpdate>> {
-        self.ready.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-/// O pacote do Arch de cada versão, publicado junto do instalador do Windows.
-#[cfg(target_os = "linux")]
-pub fn package_command(version: &str) -> String {
-    format!(
-        "sudo pacman -U https://github.com/gustavo99g/ashtar-releases/releases/download/v{version}/ashtar-{version}-1-x86_64.pkg.tar.zst"
-    )
-}
-
-#[cfg(target_os = "linux")]
-impl AutoUpdate {
-    /// A versão do canal, se for mais nova do que esta. No Linux o app só avisa: quem instala é o
-    /// `pacman`, com a senha da pessoa.
-    pub async fn newer_package(&self, app: &AppHandle) -> Result<Option<String>, reqwest::Error> {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        #[derive(serde::Deserialize)]
-        struct Manifest {
-            version: String,
-        }
-        let manifest: Manifest = reqwest::Client::new()
-            .get(endpoint(self.current_channel()))
-            .timeout(Duration::from_secs(20))
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await?;
-        let current = app.package_info().version.to_string();
-        Ok(is_newer(&manifest.version, &current).then_some(manifest.version))
-    }
-}
-
-/// Só números e pontos: a versão também entra no comando que a pessoa copia.
-#[cfg(target_os = "linux")]
-fn is_newer(candidate: &str, current: &str) -> bool {
-    let parse = |version: &str| -> Option<Vec<u32>> {
-        let parts: Vec<u32> = version
-            .split('.')
-            .map(str::parse)
-            .collect::<Result<_, _>>()
-            .ok()?;
-        (parts.len() == 3).then_some(parts)
-    };
-    matches!((parse(candidate), parse(current)), (Some(new), Some(old)) if new > old)
 }
 
 /// Falhas que só significam "não deu para falar com o GitHub agora".
@@ -317,7 +302,7 @@ fn failure_text(error: &Error) -> &'static str {
 /// Verifica agora e depois a cada 3 horas, enquanto o app estiver aberto.
 /// Não faz nada no desenvolvimento.
 pub fn spawn_periodic_check(app: AppHandle) {
-    if !SELF_UPDATES {
+    if !self_updates() {
         tracing::debug!("atualização automática desligada");
         return;
     }
@@ -332,7 +317,7 @@ pub fn spawn_periodic_check(app: AppHandle) {
 /// Uma verificação avulsa, sem esperar o resultado (ele chega por `on_event`).
 /// Não faz nada no desenvolvimento.
 pub fn check_in_background(app: AppHandle) {
-    if !SELF_UPDATES {
+    if !self_updates() {
         return;
     }
 
@@ -344,15 +329,6 @@ pub fn check_in_background(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn a_versao_nova_do_pacote() {
-        assert!(is_newer("1.10.0", "1.9.3"));
-        assert!(!is_newer("1.2.0", "1.2.0"));
-        assert!(!is_newer("1.1.9", "1.2.0"));
-        assert!(!is_newer("9.9.9; rm -rf", "1.2.0"));
-    }
 
     #[test]
     fn so_o_erro_de_assinatura_fala_da_assinatura() {

@@ -14,6 +14,7 @@ import {
 
 vi.mock("@/lib/tauri/commands", () => ({
 	installUpdate: vi.fn(),
+	isAppError: () => true,
 	whatsNew: vi.fn(),
 }));
 
@@ -85,6 +86,20 @@ describe("o aviso de atualização", () => {
 			expect(useUpdaterStore.getState().notice).toEqual({
 				kind: "failed",
 				message: "Tentamos de novo mais tarde.",
+			}),
+		);
+	});
+
+	it("no Linux, a falha da instalação diz o que fazer", async () => {
+		vi.mocked(installUpdate).mockRejectedValue({
+			kind: "UpdateInstall",
+			message: "A senha não foi confirmada.",
+		});
+		restartToUpdate(false);
+		await vi.waitFor(() =>
+			expect(useUpdaterStore.getState().notice).toEqual({
+				kind: "failed",
+				message: "A senha não foi confirmada.",
 			}),
 		);
 	});

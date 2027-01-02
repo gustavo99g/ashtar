@@ -62,6 +62,9 @@ pub fn amf_probe(out: &std::path::Path, frames: u32) -> Result<String, String> {
     media::platform::amf::probe(out, frames).map_err(|error| error.to_string())
 }
 
+#[cfg(target_os = "linux")]
+pub use updater::package::run_installer;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run(log_file: logging::LateFile) {
     #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
@@ -161,6 +164,7 @@ pub fn run(log_file: logging::LateFile) {
             commands::updater::install_update,
             commands::updater::check_for_update,
             commands::updater::set_update_channel,
+            commands::updater::update_command,
             commands::updater::check_for_update_now,
             commands::app::whats_new,
             commands::app::open_log_dir,

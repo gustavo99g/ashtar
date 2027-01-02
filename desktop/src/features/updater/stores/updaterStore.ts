@@ -8,7 +8,12 @@
  */
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { installUpdate, type WhatsNew, whatsNew } from "@/lib/tauri/commands";
+import {
+	installUpdate,
+	isAppError,
+	type WhatsNew,
+	whatsNew,
+} from "@/lib/tauri/commands";
 
 /** O aviso no canto, nos estados do quadro "Atualização: avisos". */
 export type UpdateNoticeState =
@@ -65,7 +70,10 @@ export const useUpdaterStore = create<UpdaterState>()(
 	),
 );
 
-/** Quando o Reiniciar falha, a versão continua baixada: o Rust tenta de novo ao fechar o app. */
+/**
+ * Quando o Reiniciar falha, a versão continua baixada: o Rust tenta de novo ao fechar o app. No
+ * Linux não há nova tentativa sozinha, e o erro já vem com o que a pessoa pode fazer.
+ */
 const INSTALL_FAILED = "Tentamos de novo mais tarde.";
 
 /** O Rust terminou de baixar uma versão (o evento `update-ready`, ou o `pendingUpdate` ao abrir). */
@@ -114,10 +122,12 @@ async function install() {
 	try {
 		// Se der certo, não volta: o app fecha e o instalador abre.
 		await installUpdate();
-	} catch {
-		useUpdaterStore.setState({
-			notice: { kind: "failed", message: INSTALL_FAILED },
-		});
+	} catch (error) {
+		const message =
+			isAppError(error) && error.kind === "UpdateInstall"
+				? error.message
+				: INSTALL_FAILED;
+		useUpdaterStore.setState({ notice: { kind: "failed", message } });
 	}
 }
 

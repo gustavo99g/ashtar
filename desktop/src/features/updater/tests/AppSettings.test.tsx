@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppSettings, useUpdaterStore } from "@/features/updater";
 import type { MeResponse } from "@/lib/api";
+import * as platform from "@/lib/platform";
 import {
 	autostartEnabled,
 	checkForUpdateNow,
@@ -23,6 +24,7 @@ vi.mock("@/lib/tauri/commands", () => ({
 	checkForUpdateNow: vi.fn(),
 	installUpdate: vi.fn(() => new Promise(() => {})),
 	openLogDir: vi.fn(),
+	updateCommand: vi.fn(() => Promise.resolve("sudo pacman -U '/a/b'")),
 	whatsNew: vi.fn(() => Promise.resolve(null)),
 }));
 
@@ -120,6 +122,17 @@ describe("AppSettings", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Reiniciar" }));
 		expect(installUpdate).toHaveBeenCalledTimes(1);
+	});
+
+	it("no Linux, o cartão tem o Atualizar e o comando do terminal", async () => {
+		const linux = vi.spyOn(platform, "isLinux").mockReturnValue(true);
+		useUpdaterStore.setState({ readyVersion: "1.2.3" });
+		render(<AppSettings />);
+
+		expect(await screen.findByText("sudo pacman -U '/a/b'")).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+		expect(installUpdate).toHaveBeenCalledTimes(1);
+		linux.mockRestore();
 	});
 
 	it("se a pasta não abre, diz onde ela fica", async () => {

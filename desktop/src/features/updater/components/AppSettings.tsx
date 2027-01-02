@@ -32,6 +32,7 @@ import {
 	openLogDir,
 	setAutostart,
 	type UpdateCheck,
+	updateCommand,
 } from "@/lib/tauri/commands";
 import { cn } from "@/lib/utils";
 import {
@@ -85,6 +86,39 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 const cardClass = "flex items-center rounded-xl border border-border bg-card";
 const outlineClass = "px-3.5 font-medium text-foreground";
 
+/** A versão baixada, no Linux: o Atualizar pede a senha, e o comando é para quem prefere o terminal. */
+function ReadyOnLinux({ version }: { version: string }) {
+	const [command, setCommand] = useState<string | null>(null);
+
+	useEffect(() => {
+		let alive = true;
+		updateCommand()
+			.then((value) => alive && setCommand(value))
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [version]);
+
+	return (
+		<span role="status" className="flex flex-col gap-1.5 text-[13px]">
+			<span className="flex items-center gap-1.5 leading-tight text-info-text">
+				<DownloadIcon aria-hidden="true" className="size-3.5 shrink-0" />
+				Versão {version} pronta. O sistema pede a senha do computador.
+			</span>
+			{command && (
+				<span className="flex flex-col gap-1 text-xs text-muted-foreground">
+					Se a janela da senha não abrir, rode no terminal e abra o Ashtar de
+					novo:
+					<code className="rounded-sm bg-rail px-1.5 py-1 font-mono text-[11px] break-all text-secondary-foreground select-all">
+						{command}
+					</code>
+				</span>
+			)}
+		</span>
+	);
+}
+
 /** A linha embaixo da versão. */
 function CheckStatus({
 	check,
@@ -93,6 +127,10 @@ function CheckStatus({
 	check: CheckState;
 	readyVersion: string | null;
 }) {
+	if (readyVersion && isLinux()) {
+		return <ReadyOnLinux version={readyVersion} />;
+	}
+
 	if (readyVersion) {
 		return (
 			<span
@@ -105,29 +143,10 @@ function CheckStatus({
 		);
 	}
 
-	if (check.status === "package" && check.command) {
-		return (
-			<span role="status" className="flex flex-col gap-1.5 text-[13px]">
-				<span className="leading-tight text-info-text">
-					Saiu a versão {check.version}. Para instalar, rode no terminal e abra o
-					Ashtar de novo:
-				</span>
-				<code className="rounded-sm bg-rail px-1.5 py-1 font-mono text-[11px] break-all text-secondary-foreground select-all">
-					{check.command}
-				</code>
-			</span>
-		);
-	}
-
 	const [text, color] = (() => {
 		switch (check.status) {
 			case "idle":
 			case "ready":
-				if (isLinux())
-					return [
-						"No Linux, o Ashtar não se atualiza sozinho. Procure aqui de vez em quando.",
-						"text-muted-foreground",
-					];
 				return ["Você está na versão mais recente.", "text-success-text"];
 			case "checking":
 				return ["Procurando atualização…", "text-muted-foreground"];
@@ -143,8 +162,6 @@ function CheckStatus({
 					`Não deu para atualizar. ${check.message}`,
 					"text-destructive-text",
 				];
-			case "package":
-				return ["Nenhuma versão nova. Você está em dia.", "text-success-text"];
 			case "disabled":
 				return [
 					"No desenvolvimento, o app não se atualiza.",
@@ -350,7 +367,7 @@ export function AppSettings() {
 								className="px-[18px]"
 								onClick={() => restartToUpdate(inCall)}
 							>
-								Reiniciar
+								{isLinux() ? "Atualizar" : "Reiniciar"}
 							</Button>
 						) : (
 							<Button
